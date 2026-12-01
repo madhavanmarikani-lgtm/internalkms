@@ -1,10 +1,21 @@
+import json
 import smtplib
+import urllib.error
+import urllib.request
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from flask import current_app, render_template
 
 
+def _is_brevo_configured():
+    cfg = current_app.config
+    sender = cfg.get('BREVO_SENDER_EMAIL') or cfg.get('SMTP_FROM_EMAIL') or cfg.get('SMTP_USER')
+    return bool(cfg.get('BREVO_API_KEY') and sender and get_alert_recipients())
+
+
 def is_smtp_configured():
+    if _is_brevo_configured():
+        return True
     cfg = current_app.config
     return bool(
         cfg.get('SMTP_HOST')
@@ -21,16 +32,48 @@ def get_alert_recipients():
     return [e.strip() for e in raw.split(',') if e.strip()]
 
 
+def _send_via_brevo(api_key, sender_email, sender_name, to_list, subject, html_body, text_body=None):
+    payload = {
+        'sender': {'name': sender_name or 'AI Key Manager', 'email': sender_email},
+        'to': [{'email': addr} for addr in to_list],
+        'subject': subject,
+        'htmlContent': html_body,
+    }
+    if text_body:
+        payload['textContent'] = text_body
+
+    req = urllib.request.Request(
+        'https://api.brevo.com/v3/smtp/email',
+        data=json.dumps(payload).encode('utf-8'),
+        headers={
+            'accept': 'application/json',
+            'api-key': api_key,
+            'content-type': 'application/json',
+        },
+        method='POST',
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            resp.read()
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode('utf-8', errors='replace')
+        raise RuntimeError(f"Brevo API error ({exc.code}): {err_body}") from exc
+
+
 def send_smtp_email(subject, html_body, text_body=None, recipients=None, key_id=None, key_name=None, trigger_type='Alert'):
     """
-    Sends an email using SMTP credentials loaded strictly from .env / app.config
-    and records the attempt in EmailLog.
+    Sends an email using Brevo HTTPS API (when BREVO_API_KEY is configured) or SMTP
+    from .env / app.config and records the attempt in EmailLog.
     Returns (success: bool, message: str).
     """
     from app.extensions import db
     from app.models import EmailLog
 
     cfg = current_app.config
+    brevo_key = cfg.get('BREVO_API_KEY')
+    brevo_sender = cfg.get('BREVO_SENDER_EMAIL') or cfg.get('SMTP_FROM_EMAIL') or cfg.get('SMTP_USER')
+    brevo_sender_name = cfg.get('BREVO_SENDER_NAME', 'AI Key Manager')
+
     host = cfg.get('SMTP_HOST')
     port = int(cfg.get('SMTP_PORT', 587))
     use_tls = cfg.get('SMTP_USE_TLS', True)
@@ -40,25 +83,30 @@ def send_smtp_email(subject, html_body, text_body=None, recipients=None, key_id=
     to_list = recipients or get_alert_recipients()
     recipients_str = ', '.join(to_list) if to_list else 'None'
 
-    if not host or not user or not password or not to_list:
-        err = 'SMTP is not configured in .env (SMTP_HOST, SMTP_USER, SMTP_PASSWORD, ALERT_RECIPIENT_EMAILS).'
+    use_brevo = bool(brevo_key and brevo_sender)
+    if not to_list or (not use_brevo and (not host or not user or not password)):
+        err = 'Email is not configured (set BREVO_API_KEY + BREVO_SENDER_EMAIL or SMTP settings, plus ALERT_RECIPIENT_EMAILS).'
         return False, err
 
-    msg = MIMEMultipart('alternative')
-    msg['Subject'] = subject
-    msg['From'] = f"AI Key Manager <{from_email}>"
-    msg['To'] = recipients_str
-
-    if text_body:
-        msg.attach(MIMEText(text_body, 'plain', 'utf-8'))
-    msg.attach(MIMEText(html_body, 'html', 'utf-8'))
-
     try:
-        with smtplib.SMTP(host, port, timeout=15) as server:
-            if use_tls:
-                server.starttls()
-            server.login(user, password)
-            server.sendmail(from_email, to_list, msg.as_string())
+        if use_brevo:
+            _send_via_brevo(brevo_key, brevo_sender, brevo_sender_name, to_list, subject, html_body, text_body)
+        else:
+            msg = MIMEMultipart('alternative')
+            msg['Subject'] = subject
+            msg['From'] = f"AI Key Manager <{from_email}>"
+            msg['To'] = recipients_str
+
+            if text_body:
+                msg.attach(MIMEText(text_body, 'plain', 'utf-8'))
+            msg.attach(MIMEText(html_body, 'html', 'utf-8'))
+
+            with smtplib.SMTP(host, port, timeout=15) as server:
+                if use_tls:
+                    server.starttls()
+                server.login(user, password)
+                server.sendmail(from_email, to_list, msg.as_string())
+
         db.session.add(EmailLog(
             key_id=key_id,
             key_name=key_name,
