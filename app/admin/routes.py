@@ -187,12 +187,25 @@ def send_test_email():
     from datetime import datetime, timezone, timedelta
     from types import SimpleNamespace
     from app.models import APIKeyMetadata
-    from app.services.email_service import send_expiry_alert_email, send_smtp_email
+    from app.services.email_service import send_expiry_digest_email
 
-    sample_key = APIKeyMetadata.query.filter(APIKeyMetadata.status != 'Revoked').order_by(APIKeyMetadata.expires_at.asc()).first()
-    if sample_key:
-        days_left = sample_key.days_until_expiry if sample_key.days_until_expiry is not None else 5
-        ok, msg = send_expiry_alert_email(sample_key, f'Critical (<= 7 days)', days_left)
+    critical_days = int(SystemSetting.get_value('expiry_critical_days', 7))
+    all_keys = APIKeyMetadata.query.filter(APIKeyMetadata.status != 'Revoked').order_by(APIKeyMetadata.expires_at.asc()).all()
+
+    expiring_items = []
+    for k in all_keys:
+        dl = k.days_until_expiry
+        if dl is not None and dl <= critical_days:
+            alert_type = 'Expired' if dl <= 0 else f'Critical (<= {critical_days} days)'
+            expiring_items.append((k, alert_type, dl))
+
+    if expiring_items:
+        items_to_send = expiring_items
+    elif all_keys:
+        items_to_send = [
+            (k, 'Test Digest', k.days_until_expiry if k.days_until_expiry is not None else 5)
+            for k in all_keys
+        ]
     else:
         dummy_key = SimpleNamespace(
             id=1,
@@ -201,10 +214,12 @@ def send_test_email():
             environment='Production',
             provider='OpenAI',
             owner_name=current_user.username,
-            allowed_models='gpt-6.2-astra',
+            allowed_models='gpt-4o',
             expires_at=datetime.now(timezone.utc) + timedelta(days=5)
         )
-        ok, msg = send_expiry_alert_email(dummy_key, 'Critical (<= 7 days)', 5)
+        items_to_send = [(dummy_key, f'Critical (<= {critical_days} days)', 5)]
+
+    ok, msg = send_expiry_digest_email(items_to_send, trigger_type='Manual Test')
 
     if ok:
         log_audit(action='SMTP_TEST_SENT', resource_type='Settings', details=msg, user=current_user)
