@@ -7,11 +7,24 @@ from app.services.audit_service import log_audit
 
 applications_bp = Blueprint('applications', __name__, url_prefix='/applications')
 
+SERVER_PROVIDERS = [
+    'E2E Networks',
+    'DigitalOcean',
+    'AWS',
+    'Google Cloud (GCP)',
+    'Azure',
+    'Render',
+    'Vercel',
+    'Hostinger',
+    'On-Premise',
+    'Other'
+]
+
 @applications_bp.route('', methods=['GET'])
 @login_required
 def index():
     apps = Application.query.order_by(Application.created_at.desc()).all()
-    return render_template('applications/index.html', applications=apps)
+    return render_template('applications/index.html', applications=apps, server_providers=SERVER_PROVIDERS)
 
 @applications_bp.route('/new', methods=['POST'])
 @login_required
@@ -20,6 +33,10 @@ def create():
     name = request.form.get('name', '').strip()
     description = request.form.get('description', '').strip()
     environment = request.form.get('environment', 'Production').strip()
+    server_provider = request.form.get('server_provider', '').strip()
+    custom_server_provider = request.form.get('custom_server_provider', '').strip()
+    if server_provider == 'Other' and custom_server_provider:
+        server_provider = custom_server_provider
     owner_team = request.form.get('owner_team', '').strip()
     
     if not name or not owner_team:
@@ -35,6 +52,7 @@ def create():
         name=name,
         description=description,
         environment=environment,
+        server_provider=server_provider or None,
         owner_team=owner_team,
         contact_email='',
         status='Active'
@@ -57,10 +75,15 @@ def create():
 @admin_required
 def edit(app_id):
     app_obj = Application.query.get_or_404(app_id)
-    app_obj.name = request.form.get('name', '').strip()
+    app_obj.name = request.form.get('name', '').strip() or app_obj.name
     app_obj.description = request.form.get('description', '').strip()
     app_obj.environment = request.form.get('environment', app_obj.environment).strip()
-    app_obj.owner_team = request.form.get('owner_team', '').strip()
+    server_provider = request.form.get('server_provider', '').strip()
+    custom_server_provider = request.form.get('custom_server_provider', '').strip()
+    if server_provider == 'Other' and custom_server_provider:
+        server_provider = custom_server_provider
+    app_obj.server_provider = server_provider or None
+    app_obj.owner_team = request.form.get('owner_team', '').strip() or app_obj.owner_team
     app_obj.status = request.form.get('status', app_obj.status)
     
     db.session.commit()

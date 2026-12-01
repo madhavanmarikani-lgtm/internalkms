@@ -7,8 +7,13 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
   <div>
     <h4 class="fw-bold mb-1 text-dark" style="letter-spacing: -0.02em;">Applications</h4>
-    <p class="text-muted small mb-0">Consuming services and their linked AI API keys.</p>
+    <p class="text-muted small mb-0">Consuming services, hosting server providers, and linked AI API keys.</p>
   </div>
+  {% if current_user.is_admin %}
+  <button type="button" class="btn btn-primary btn-sm shadow-sm d-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#newAppModal">
+    <i data-lucide="plus" style="width: 14px; height: 14px;"></i><span>Add Application</span>
+  </button>
+  {% endif %}
 </div>
 
 <!-- Applications Grid -->
@@ -28,24 +33,38 @@
               </div>
               <div>
                 <h6 class="fw-bold mb-1 text-dark">{{ app.name }}</h6>
-                <div class="d-flex align-items-center gap-1">
+                <div class="d-flex flex-wrap align-items-center gap-1">
                   {% if app.environment == 'Production' %}
                     <span class="badge badge-soft-danger" style="font-size: 0.7rem;">Production</span>
                   {% else %}
                     <span class="badge badge-soft-warning" style="font-size: 0.7rem;">UAT</span>
                   {% endif %}
                   <span class="badge badge-soft-success" style="font-size: 0.7rem;">{{ app.status }}</span>
+                  {% if app.server_provider %}
+                    <span class="badge badge-soft-primary d-inline-flex align-items-center gap-1" style="font-size: 0.7rem;">
+                      <i data-lucide="server" style="width: 11px; height: 11px;"></i>{{ app.server_provider }}
+                    </span>
+                  {% else %}
+                    <span class="badge badge-soft-slate d-inline-flex align-items-center gap-1" style="font-size: 0.7rem;">
+                      <i data-lucide="server" style="width: 11px; height: 11px;"></i>No Server Set
+                    </span>
+                  {% endif %}
                 </div>
               </div>
             </div>
 
             {% if current_user.is_admin %}
-            <form method="POST" action="{{ url_for('applications.delete', app_id=app.id) }}" onsubmit="return confirm('Delete application \'{{ app.name }}\'?');">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button type="submit" class="btn btn-sm btn-light border text-danger py-1 px-2" title="Delete Application">
-                <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
+            <div class="d-flex align-items-center gap-1">
+              <button type="button" class="btn btn-sm btn-light border text-primary py-1 px-2" data-bs-toggle="modal" data-bs-target="#editAppModal{{ app.id }}" title="Edit Application &amp; Server Provider">
+                <i data-lucide="pencil" style="width: 14px; height: 14px;"></i>
               </button>
-            </form>
+              <form method="POST" action="{{ url_for('applications.delete', app_id=app.id) }}" onsubmit="return confirm('Delete application \'{{ app.name }}\'?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-light border text-danger py-1 px-2" title="Delete Application">
+                  <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
+                </button>
+              </form>
+            </div>
             {% endif %}
           </div>
 
@@ -111,9 +130,148 @@
       <div class="card card-custom p-5 text-center text-muted">
         <i data-lucide="layers" class="mx-auto mb-2" style="width: 32px; height: 32px;"></i>
         <div class="fw-semibold text-dark mb-1">No Applications Found</div>
-        <div class="small">Add an API key to automatically register an application.</div>
+        <div class="small">Add an API key or click Add Application to register one.</div>
       </div>
     </div>
   {% endif %}
 </div>
+
+{% if current_user.is_admin %}
+  <!-- Edit Application Modals -->
+  {% for app in applications %}
+  {% set is_custom_sp = app.server_provider and (app.server_provider not in server_providers) %}
+  <div class="modal fade" id="editAppModal{{ app.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <form method="POST" action="{{ url_for('applications.edit', app_id=app.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 12px;">
+          <div class="modal-header bg-light border-bottom">
+            <h6 class="modal-title fw-bold d-flex align-items-center gap-2">
+              <i data-lucide="server" class="text-primary"></i>
+              <span>Edit Application &mdash; {{ app.name }}</span>
+            </h6>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Application Name *</label>
+              <input type="text" class="form-control form-control-sm" name="name" value="{{ app.name }}" required>
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-sm-6">
+                <label class="form-label small fw-semibold">Environment</label>
+                <select class="form-select form-select-sm" name="environment">
+                  <option value="Production" {% if app.environment == 'Production' %}selected{% endif %}>Production</option>
+                  <option value="UAT" {% if app.environment == 'UAT' %}selected{% endif %}>UAT</option>
+                </select>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label small fw-semibold">Status</label>
+                <select class="form-select form-select-sm" name="status">
+                  <option value="Active" {% if app.status == 'Active' %}selected{% endif %}>Active</option>
+                  <option value="Maintenance" {% if app.status == 'Maintenance' %}selected{% endif %}>Maintenance</option>
+                  <option value="Deprecated" {% if app.status == 'Deprecated' %}selected{% endif %}>Deprecated</option>
+                </select>
+              </div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Server Provider</label>
+              <select class="form-select form-select-sm server-provider-select" name="server_provider" data-custom-target="customSpWrap{{ app.id }}">
+                <option value="">-- Select Server Provider --</option>
+                {% for sp in server_providers %}
+                  <option value="{{ sp }}" {% if app.server_provider == sp or (sp == 'Other' and is_custom_sp) %}selected{% endif %}>{{ sp }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="mb-3 {% if not is_custom_sp %}d-none{% endif %}" id="customSpWrap{{ app.id }}">
+              <label class="form-label small fw-semibold">Custom Server Provider Name</label>
+              <input type="text" class="form-control form-control-sm" name="custom_server_provider" value="{{ app.server_provider if is_custom_sp else '' }}" placeholder="e.g. Hetzner, Vultr, Linode">
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Owner Team *</label>
+              <input type="text" class="form-control form-control-sm" name="owner_team" value="{{ app.owner_team }}" required>
+            </div>
+            <div class="mb-0">
+              <label class="form-label small fw-semibold">Description</label>
+              <textarea class="form-control form-control-sm" name="description" rows="2">{{ app.description or '' }}</textarea>
+            </div>
+          </div>
+          <div class="modal-footer border-top">
+            <button type="button" class="btn btn-sm btn-light border" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-sm btn-primary">Save Changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+
+  <!-- New Application Modal -->
+  <div class="modal fade" id="newAppModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <form method="POST" action="{{ url_for('applications.create') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 12px;">
+          <div class="modal-header bg-light border-bottom">
+            <h6 class="modal-title fw-bold d-flex align-items-center gap-2">
+              <i data-lucide="layers" class="text-primary"></i>
+              <span>Add Application</span>
+            </h6>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Application Name *</label>
+              <input type="text" class="form-control form-control-sm" name="name" required placeholder="e.g. Tara">
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-sm-6">
+                <label class="form-label small fw-semibold">Environment</label>
+                <select class="form-select form-select-sm" name="environment">
+                  <option value="Production">Production</option>
+                  <option value="UAT">UAT</option>
+                </select>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label small fw-semibold">Owner Team *</label>
+                <input type="text" class="form-control form-control-sm" name="owner_team" required placeholder="e.g. AI Engineering">
+              </div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Server Provider</label>
+              <select class="form-select form-select-sm server-provider-select" name="server_provider" data-custom-target="customSpWrapNew">
+                <option value="">-- Select Server Provider --</option>
+                {% for sp in server_providers %}
+                  <option value="{{ sp }}">{{ sp }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="mb-3 d-none" id="customSpWrapNew">
+              <label class="form-label small fw-semibold">Custom Server Provider Name</label>
+              <input type="text" class="form-control form-control-sm" name="custom_server_provider" placeholder="e.g. Hetzner, Vultr, Linode">
+            </div>
+            <div class="mb-0">
+              <label class="form-label small fw-semibold">Description</label>
+              <textarea class="form-control form-control-sm" name="description" rows="2" placeholder="Optional service notes"></textarea>
+            </div>
+          </div>
+          <div class="modal-footer border-top">
+            <button type="button" class="btn btn-sm btn-light border" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-sm btn-primary">Create Application</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    document.querySelectorAll('.server-provider-select').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        const wrap = document.getElementById(this.getAttribute('data-custom-target'));
+        if (!wrap) return;
+        wrap.classList.toggle('d-none', this.value !== 'Other');
+      });
+    });
+  </script>
+{% endif %}
 {% endblock %}

@@ -500,6 +500,9 @@ def restore_db():
         db.engine.dispose()
         os.replace(tmp_path, db_path)
 
+        from app import ensure_schema_columns
+        ensure_schema_columns()
+
         log_audit(
             action='DATABASE_BACKUP_RESTORED',
             resource_type='Database',

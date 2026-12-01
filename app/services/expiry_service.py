@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from app.extensions import db
 from app.models import APIKeyMetadata, ExpiryAlert, SystemSetting
-from app.services.email_service import send_expiry_alert_email, is_smtp_configured
+from app.services.email_service import send_expiry_digest_email, is_smtp_configured
 
 
 def check_and_update_expiry_statuses(send_email=True):
@@ -65,9 +65,8 @@ def check_and_update_expiry_statuses(send_email=True):
             
     db.session.commit()
 
-    if send_email:
-        for key, alert_type, days_left in pending_emails:
-            send_expiry_alert_email(key, alert_type, days_left)
+    if send_email and pending_emails:
+        send_expiry_digest_email(pending_emails, trigger_type='Expiry Alert')
 
     return {'updated_keys': updated_count, 'new_alerts': new_alerts_count}
 
@@ -94,7 +93,7 @@ def send_daily_expiry_reminders(force=False):
     critical_days = int(SystemSetting.get_value('expiry_critical_days', 7))
     keys = APIKeyMetadata.query.filter(APIKeyMetadata.status != 'Revoked').all()
 
-    sent_count = 0
+    expiring_items = []
     for key in keys:
         if not key.expires_at:
             continue
@@ -103,9 +102,13 @@ def send_daily_expiry_reminders(force=False):
 
         if days_left <= critical_days:
             alert_type = 'Expired' if days_left <= 0 else f'Daily Reminder ({int(days_left)}d left)'
-            ok, _ = send_expiry_alert_email(key, alert_type, days_left)
-            if ok:
-                sent_count += 1
+            expiring_items.append((key, alert_type, days_left))
+
+    sent_count = 0
+    if expiring_items:
+        ok, _ = send_expiry_digest_email(expiring_items, trigger_type='Daily Reminder')
+        if ok:
+            sent_count = 1
 
     SystemSetting.set_value('last_daily_reminder_ist_date', ist_today, 'Last IST date daily 10:30 AM reminder ran')
     return sent_count

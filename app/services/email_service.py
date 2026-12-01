@@ -131,15 +131,18 @@ def send_smtp_email(subject, html_body, text_body=None, recipients=None, key_id=
         return False, str(exc)
 
 
-def send_expiry_alert_email(key, alert_type, days_left):
-    """Renders the customized HTML expiry alert template and sends it via SMTP."""
+def send_expiry_digest_email(items, trigger_type='Expiry Alert'):
+    """
+    Sends ONE consolidated danger-red HTML email containing all expiring/expired keys.
+    items: list of (key, alert_type, days_left) tuples.
+    """
+    if not items:
+        return False, 'No expiring keys to email'
     if not is_smtp_configured():
-        return False, 'SMTP not configured'
+        return False, 'Email not configured'
 
     from datetime import datetime, timezone
     from app.models import APIKeyMetadata, SystemSetting
-
-    is_expired = days_left <= 0
 
     try:
         total_keys_count = APIKeyMetadata.query.count()
@@ -152,41 +155,68 @@ def send_expiry_alert_email(key, alert_type, days_left):
                 if (exp - now).total_seconds() / 86400.0 <= critical_days:
                     expiring_keys_count += 1
     except Exception:
-        total_keys_count = 1
-        expiring_keys_count = 1
+        total_keys_count = len(items)
+        expiring_keys_count = len(items)
 
-    subject = (
-        f"[EXPIRED] AI Key '{key.name}' ({key.environment}) has expired"
-        if is_expired
-        else f"[URGENT: {int(days_left)}d left] AI Key '{key.name}' ({key.environment}) expiring soon"
-    )
+    formatted_items = []
+    for key, alert_type, days_left in items:
+        dl = int(days_left)
+        formatted_items.append({
+            'key': key,
+            'alert_type': alert_type,
+            'days_left': max(0, dl),
+            'is_expired': days_left <= 0,
+        })
+
+    first = formatted_items[0]
+    first_key = first['key']
+
+    if len(formatted_items) == 1:
+        subject = (
+            f"[EXPIRED] AI Key '{first_key.name}' ({first_key.environment}) has expired"
+            if first['is_expired']
+            else f"[URGENT: {first['days_left']}d left] AI Key '{first_key.name}' ({first_key.environment}) expiring soon"
+        )
+        log_key_id = getattr(first_key, 'id', None)
+        log_key_name = getattr(first_key, 'name', None)
+    else:
+        subject = f"[URGENT] {len(formatted_items)} AI Keys Expiring / Expired - Immediate Action Required"
+        log_key_id = None
+        log_key_name = f"{len(formatted_items)} Keys Digest"
 
     html_body = render_template(
         'emails/expiry_alert.html',
-        key=key,
-        alert_type=alert_type,
-        days_left=max(0, int(days_left)),
-        is_expired=is_expired,
+        items=formatted_items,
+        key=first_key,
+        alert_type=first['alert_type'],
+        days_left=first['days_left'],
+        is_expired=first['is_expired'],
         total_keys_count=total_keys_count,
         expiring_keys_count=expiring_keys_count
     )
 
-    text_body = (
-        f"AI Key Manager Alert ({expiring_keys_count} Expiring / {total_keys_count} Total Keys): {alert_type}\n"
-        f"Key Name: {key.name}\n"
-        f"Application: {key.application.name if key.application else 'Standalone'}\n"
-        f"Environment: {key.environment}\n"
-        f"Provider: {key.provider}\n"
-        f"Owner: {key.owner_name}\n"
-        f"Allowed Models: {key.allowed_models or 'All'}\n"
-        f"Expiry Date: {key.expires_at.strftime('%Y-%m-%d') if key.expires_at else 'N/A'}\n"
-    )
+    lines = [f"AI Key Manager Alert ({expiring_keys_count} Expiring / {total_keys_count} Total Keys):"]
+    for idx, it in enumerate(formatted_items, start=1):
+        k = it['key']
+        exp_str = k.expires_at.strftime('%Y-%m-%d') if k.expires_at else 'N/A'
+        status_str = 'Expired' if it['is_expired'] else f"{it['days_left']}d left"
+        lines.append(
+            f"{idx}. {k.name} | App: {k.application.name if k.application else 'Standalone'} | "
+            f"Env: {k.environment} | Provider: {k.provider} | Owner: {k.owner_name} | "
+            f"Models: {k.allowed_models or 'All'} | {status_str} (Expiry: {exp_str})"
+        )
+    text_body = "\n".join(lines)
 
     return send_smtp_email(
         subject,
         html_body,
         text_body=text_body,
-        key_id=getattr(key, 'id', None),
-        key_name=getattr(key, 'name', None),
-        trigger_type=alert_type
+        key_id=log_key_id,
+        key_name=log_key_name,
+        trigger_type=trigger_type
     )
+
+
+def send_expiry_alert_email(key, alert_type, days_left):
+    """Renders and sends an expiry alert email for a single key."""
+    return send_expiry_digest_email([(key, alert_type, days_left)], trigger_type=alert_type)

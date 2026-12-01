@@ -9,7 +9,7 @@
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px; background-color:#0F172A;">
     <tr>
       <td align="center">
-        <table role="presentation" width="580" cellspacing="0" cellpadding="0" style="background-color:#FFFFFF; border-radius:16px; overflow:hidden; box-shadow:0 12px 32px rgba(0,0,0,0.28); border:1px solid #FECACA;">
+        <table role="presentation" width="640" cellspacing="0" cellpadding="0" style="max-width:100%; background-color:#FFFFFF; border-radius:16px; overflow:hidden; box-shadow:0 12px 32px rgba(0,0,0,0.28); border:1px solid #FECACA;">
           
           <!-- Top Danger Red Accent Strip -->
           <tr>
@@ -56,14 +56,18 @@
                   </td>
                   <td valign="middle" style="padding:14px 18px;">
                     <div style="font-size:18px; font-weight:700; color:#991B1B; line-height:1.25;">
-                      {% if is_expired %}
+                      {% if items|length > 1 %}
+                        {{ items|length }} AI Keys Require Attention
+                      {% elif is_expired %}
                         AI Key Expired
                       {% else %}
                         AI Key Expiring Soon
                       {% endif %}
                     </div>
                     <div style="font-size:13px; color:#7F1D1D; margin-top:4px;">
-                      {% if is_expired %}
+                      {% if items|length > 1 %}
+                        The following <strong style="color:#991B1B;">{{ items|length }} API keys</strong> are expired or expiring soon and require rotation.
+                      {% elif is_expired %}
                         The following API key has <strong>expired</strong> and requires immediate rotation.
                       {% else %}
                         The following API key is set to expire in <strong style="color:#991B1B;">{{ days_left }} day(s)</strong>.
@@ -78,11 +82,67 @@
           <!-- Body Intro -->
           <tr>
             <td style="padding:0 28px 14px; font-size:13.5px; color:#334155; line-height:1.5;">
-              This key requires your immediate attention to avoid service disruption. Please rotate the key at the earliest.
+              {% if items|length > 1 %}
+                These keys require your immediate attention to avoid service disruption. Please rotate them at the earliest.
+              {% else %}
+                This key requires your immediate attention to avoid service disruption. Please rotate the key at the earliest.
+              {% endif %}
             </td>
           </tr>
 
-          <!-- Rounded Key Details Table -->
+          {% if items|length > 1 %}
+          <!-- Multi-Key Summary Table -->
+          <tr>
+            <td style="padding:0 28px 24px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #FECACA; border-radius:12px; border-collapse:separate; border-spacing:0; overflow:hidden; font-size:12.5px;">
+                <thead>
+                  <tr style="background-color:#FEF2F2;">
+                    <th align="left" style="padding:10px 12px; border-bottom:1px solid #FECACA; color:#991B1B; font-size:11px; text-transform:uppercase; letter-spacing:0.04em;">Key &amp; Details</th>
+                    <th align="left" style="padding:10px 12px; border-bottom:1px solid #FECACA; color:#991B1B; font-size:11px; text-transform:uppercase; letter-spacing:0.04em;">Provider / Env</th>
+                    <th align="right" style="padding:10px 12px; border-bottom:1px solid #FECACA; color:#991B1B; font-size:11px; text-transform:uppercase; letter-spacing:0.04em;">Expiry</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for item in items %}
+                  {% set k = item.key %}
+                  <tr style="background-color:{{ '#FFFFFF' if loop.index is odd else '#FFFBFB' }};">
+                    <td style="padding:10px 12px; border-bottom:1px solid #F1F5F9; vertical-align:top;">
+                      <div style="font-weight:700; color:#0F172A; font-size:13px;">{{ loop.index }}. {{ k.name }}</div>
+                      <div style="color:#475569; font-size:11.5px; margin-top:2px;">
+                        App: <strong>{{ k.application.name if k.application else 'Standalone' }}</strong> &bull; Owner: {{ k.owner_name }}
+                      </div>
+                      <div style="color:#64748B; font-size:11px; margin-top:2px;">
+                        Models: {{ k.allowed_models or 'All' }}
+                      </div>
+                    </td>
+                    <td style="padding:10px 12px; border-bottom:1px solid #F1F5F9; vertical-align:top;">
+                      <div style="font-weight:600; color:#1E293B;">{{ k.provider }}</div>
+                      <div style="margin-top:4px;">
+                        {% if k.environment == 'Production' %}
+                        <span style="display:inline-block; background-color:#FEE2E2; color:#B91C1C; font-weight:700; font-size:10.5px; padding:2px 8px; border-radius:999px;">{{ k.environment }}</span>
+                        {% else %}
+                        <span style="display:inline-block; background-color:#FEF3C7; color:#B45309; font-weight:700; font-size:10.5px; padding:2px 8px; border-radius:999px;">{{ k.environment }}</span>
+                        {% endif %}
+                      </div>
+                    </td>
+                    <td align="right" style="padding:10px 12px; border-bottom:1px solid #F1F5F9; vertical-align:top; white-space:nowrap;">
+                      {% if item.is_expired %}
+                        <span style="display:inline-block; background-color:#FEE2E2; color:#B91C1C; border:1px solid #FCA5A5; font-weight:700; font-size:11px; padding:2px 8px; border-radius:999px;">Expired</span>
+                      {% else %}
+                        <span style="display:inline-block; background-color:#FEE2E2; color:#B91C1C; border:1px solid #FCA5A5; font-weight:700; font-size:11px; padding:2px 8px; border-radius:999px;">{{ item.days_left }}d left</span>
+                      {% endif %}
+                      <div style="color:#DC2626; font-weight:700; font-size:11.5px; margin-top:4px;">
+                        {{ k.expires_at.strftime('%Y-%m-%d') if k.expires_at else 'N/A' }}
+                      </div>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </td>
+          </tr>
+          {% else %}
+          <!-- Rounded Single-Key Details Table -->
           <tr>
             <td style="padding:0 28px 24px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #E2E8F0; border-radius:12px; border-collapse:separate; border-spacing:0; overflow:hidden; font-size:13.5px;">
@@ -153,6 +213,7 @@
               </table>
             </td>
           </tr>
+          {% endif %}
 
           <!-- Footer -->
           <tr>

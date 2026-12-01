@@ -3,6 +3,17 @@ from flask import Flask
 from config import config_by_name
 from app.extensions import db, login_manager, migrate, csrf
 
+def ensure_schema_columns():
+    """Safely add new optional columns to existing SQLite databases."""
+    from sqlalchemy import inspect, text
+    inspector = inspect(db.engine)
+    if inspector.has_table('applications'):
+        cols = {c['name'] for c in inspector.get_columns('applications')}
+        if 'server_provider' not in cols:
+            db.session.execute(text('ALTER TABLE applications ADD COLUMN server_provider VARCHAR(80)'))
+            db.session.commit()
+
+
 def create_app(config_name=None):
     if not config_name:
         config_name = os.environ.get('FLASK_CONFIG', 'default')
@@ -44,6 +55,12 @@ def create_app(config_name=None):
     # Start daily 10:30 AM IST reminder scheduler
     from app.services.scheduler_service import init_scheduler
     init_scheduler(app)
+
+    with app.app_context():
+        try:
+            ensure_schema_columns()
+        except Exception:
+            pass
     
     # Context processor to inject system name, unread alert count, and daily report keys
     @app.context_processor

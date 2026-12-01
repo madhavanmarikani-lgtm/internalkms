@@ -49,6 +49,7 @@ class Application(db.Model):
     name = db.Column(db.String(120), unique=True, nullable=False)
     description = db.Column(db.Text, nullable=True)
     environment = db.Column(db.String(50), default='Production', nullable=False)
+    server_provider = db.Column(db.String(80), nullable=True)
     owner_team = db.Column(db.String(100), nullable=False)
     contact_email = db.Column(db.String(120), nullable=True)
     status = db.Column(db.String(30), default='Active', nullable=False)  # Active, Deprecated, Maintenance
