@@ -351,7 +351,7 @@ def edit_db_row():
             set_clauses.append(f'"{col}" = :p_{col}')
             
     if set_clauses:
-        updates['pk_val'] = pk_val
+        updates['pk_val'] = int(pk_val) if pk_val.isdigit() else pk_val
         sql = text(f'UPDATE "{table}" SET {", ".join(set_clauses)} WHERE "{pk_col}" = :pk_val')
         db.session.execute(sql, updates)
         db.session.commit()
@@ -393,11 +393,12 @@ def delete_db_row():
         flash('You cannot delete your own active user record.', 'danger')
         return redirect(url_for('admin.database', table=table))
         
+    typed_pk_val = int(pk_val) if pk_val.isdigit() else pk_val
     if table == 'api_key_metadata':
-        db.session.execute(text('DELETE FROM "expiry_alerts" WHERE "key_id" = :pk_val'), {'pk_val': pk_val})
-        db.session.execute(text('DELETE FROM "key_rotation_logs" WHERE "key_id" = :pk_val'), {'pk_val': pk_val})
+        db.session.execute(text('DELETE FROM "expiry_alerts" WHERE "key_id" = :pk_val'), {'pk_val': typed_pk_val})
+        db.session.execute(text('DELETE FROM "key_rotation_logs" WHERE "key_id" = :pk_val'), {'pk_val': typed_pk_val})
         
-    db.session.execute(text(f'DELETE FROM "{table}" WHERE "{pk_col}" = :pk_val'), {'pk_val': pk_val})
+    db.session.execute(text(f'DELETE FROM "{table}" WHERE "{pk_col}" = :pk_val'), {'pk_val': typed_pk_val})
     db.session.commit()
     
     log_audit(
@@ -457,6 +458,9 @@ def download_db():
     if not _is_db_unlocked():
         flash('Database password required.', 'danger')
         return redirect(url_for('admin.database'))
+    if db.engine.dialect.name != 'sqlite':
+        flash('SQLite .db backup download is only available when using SQLite. Your database is hosted on PostgreSQL (Neon).', 'info')
+        return redirect(url_for('admin.database'))
     db_path = os.path.join(current_app.config['INSTANCE_DIR'], 'ai_key_manager.db')
     if not os.path.exists(db_path):
         flash('Database file not found.', 'danger')
@@ -477,6 +481,9 @@ def download_db():
 def restore_db():
     if not _is_db_unlocked():
         flash('Database password required.', 'danger')
+        return redirect(url_for('admin.database'))
+    if db.engine.dialect.name != 'sqlite':
+        flash('SQLite .db restore is only available when using SQLite. Your database is hosted on PostgreSQL (Neon).', 'info')
         return redirect(url_for('admin.database'))
 
     uploaded = request.files.get('db_file')

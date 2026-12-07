@@ -56,11 +56,17 @@ def create_app(config_name=None):
     from app.services.scheduler_service import init_scheduler
     init_scheduler(app)
 
-    with app.app_context():
-        try:
-            ensure_schema_columns()
-        except Exception:
-            pass
+    if not app.config.get('TESTING'):
+        with app.app_context():
+            try:
+                db.create_all()
+                ensure_schema_columns()
+                from app.models import User
+                if not User.query.first():
+                    from seed import ensure_default_users
+                    ensure_default_users()
+            except Exception as exc:
+                app.logger.warning(f"Startup DB initialization note: {exc}")
     
     # Context processor to inject system name, unread alert count, and daily report keys
     @app.context_processor

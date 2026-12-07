@@ -11,11 +11,18 @@ class Config:
     # SQLite Database location: backend/instance or instance/
     INSTANCE_DIR = os.path.join(BASE_DIR, 'instance')
     os.makedirs(INSTANCE_DIR, exist_ok=True)
-    SQLALCHEMY_DATABASE_URI = os.environ.get(
-        'DATABASE_URL', 
-        f"sqlite:///{os.path.join(INSTANCE_DIR, 'ai_key_manager.db')}"
-    )
+    _raw_db_url = os.environ.get('DATABASE_URL', '').strip()
+    if _raw_db_url.startswith('postgres://'):
+        _raw_db_url = _raw_db_url.replace('postgres://', 'postgresql+psycopg2://', 1)
+    elif _raw_db_url.startswith('postgresql://'):
+        _raw_db_url = _raw_db_url.replace('postgresql://', 'postgresql+psycopg2://', 1)
+    SQLALCHEMY_DATABASE_URI = _raw_db_url or f"sqlite:///{os.path.join(INSTANCE_DIR, 'ai_key_manager.db')}"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = (
+        {'pool_pre_ping': True, 'pool_recycle': 300}
+        if SQLALCHEMY_DATABASE_URI.startswith('postgresql')
+        else {}
+    )
     
     # Session security
     SESSION_COOKIE_HTTPONLY = True
@@ -50,6 +57,7 @@ class TestingConfig(Config):
     TESTING = True
     WTF_CSRF_ENABLED = False
     SQLALCHEMY_DATABASE_URI = 'sqlite:///:memory:'
+    SQLALCHEMY_ENGINE_OPTIONS = {}
     SMTP_HOST = ''
     SMTP_USER = ''
     SMTP_PASSWORD = ''
