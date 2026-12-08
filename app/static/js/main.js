@@ -52,9 +52,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (sidebar) {
     sidebar.querySelectorAll('.nav-item-link').forEach(link => {
+      const label = link.querySelector('span');
+      if (label && !link.title) {
+        link.title = label.textContent.trim();
+      }
       link.addEventListener('click', () => {
         if (window.innerWidth < 992) closeSidebar();
       });
+    });
+  }
+
+  // 2b. Desktop Sidebar Collapse Toggle
+  const collapseBtn = document.getElementById('sidebarCollapseBtn');
+  if (collapseBtn) {
+    collapseBtn.addEventListener('click', () => {
+      const collapsed = document.documentElement.classList.toggle('sidebar-collapsed');
+      localStorage.setItem('ai_km_sidebar_collapsed', collapsed ? 'true' : 'false');
+      window.dispatchEvent(new Event('resize'));
     });
   }
 
@@ -226,5 +240,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
     window.addEventListener('resize', updateScrollState);
     updateScrollState();
+  });
+
+  // 8. Auto-dismiss Flash Alerts after 3.5s (pause on hover)
+  document.querySelectorAll('.auto-dismiss-alert').forEach(alertEl => {
+    let timerId = null;
+    const dismiss = () => {
+      if (typeof bootstrap !== 'undefined' && bootstrap.Alert) {
+        bootstrap.Alert.getOrCreateInstance(alertEl).close();
+      } else {
+        alertEl.classList.remove('show');
+        setTimeout(() => alertEl.remove(), 200);
+      }
+    };
+    const startTimer = () => {
+      timerId = setTimeout(dismiss, 3500);
+    };
+    alertEl.addEventListener('mouseenter', () => {
+      if (timerId) clearTimeout(timerId);
+    });
+    alertEl.addEventListener('mouseleave', startTimer);
+    startTimer();
   });
 });

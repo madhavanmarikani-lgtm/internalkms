@@ -7,7 +7,10 @@
 <!-- Header -->
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
   <div>
-    <h4 class="fw-bold mb-1 text-dark" style="letter-spacing: -0.02em;">API Keys Inventory</h4>
+    <div class="d-flex align-items-center gap-2 mb-1">
+      <h3 class="fw-bold mb-0 editorial-title">API Keys Inventory</h3>
+      <span class="badge badge-soft-primary">{{ keys|length }} key{{ '' if keys|length == 1 else 's' }}</span>
+    </div>
     <p class="text-muted small mb-0">Manage OpenAI, Google, Claude, Kling &amp; Seedance keys across Production &amp; UAT.</p>
   </div>
   <div class="d-flex gap-2">
@@ -67,7 +70,7 @@
 
     <div class="col-md-2 col-sm-6">
       <label class="form-label small fw-medium text-muted mb-1">Environment</label>
-      <select name="environment" class="form-select form-select-sm">
+      <select name="environment" class="form-select form-select-sm" onchange="this.form.submit()">
         <option value="">All Environments</option>
         {% for env in environments %}
         <option value="{{ env }}" {% if current_env == env %}selected{% endif %}>{{ env }}</option>
@@ -77,7 +80,7 @@
 
     <div class="col-md-2 col-sm-6">
       <label class="form-label small fw-medium text-muted mb-1">Application</label>
-      <select name="application_id" class="form-select form-select-sm">
+      <select name="application_id" class="form-select form-select-sm" onchange="this.form.submit()">
         <option value="">All Applications</option>
         {% for app in applications %}
         <option value="{{ app.id }}" {% if current_app == app.id|string %}selected{% endif %}>{{ app.name }}</option>
@@ -87,7 +90,7 @@
 
     <div class="col-md-2 col-sm-6">
       <label class="form-label small fw-medium text-muted mb-1">Provider</label>
-      <select name="provider" class="form-select form-select-sm">
+      <select name="provider" class="form-select form-select-sm" onchange="this.form.submit()">
         <option value="">All Providers</option>
         {% for p in providers %}
         <option value="{{ p }}" {% if current_provider == p %}selected{% endif %}>{{ p }}</option>
@@ -97,7 +100,7 @@
 
     <div class="col-md-2 col-sm-6">
       <label class="form-label small fw-medium text-muted mb-1">Status</label>
-      <select name="status" class="form-select form-select-sm">
+      <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
         <option value="">All Statuses</option>
         <option value="Active" {% if current_status == 'Active' %}selected{% endif %}>Active</option>
         <option value="Expiring Soon" {% if current_status == 'Expiring Soon' %}selected{% endif %}>Expiring Soon</option>
@@ -113,37 +116,18 @@
 </div>
 
 <!-- Inventory Table -->
-<div class="card card-custom overflow-hidden table-scroll-container" data-table-scroll>
-  <div class="table-scroll-bar d-none" data-scroll-bar>
-    <div class="d-flex align-items-center gap-2 text-muted small">
-      <i data-lucide="move-horizontal" style="width: 14px; height: 14px;"></i>
-      <span>More columns available on the side</span>
-    </div>
-    <div class="d-flex align-items-center gap-1">
-      <button type="button" class="btn btn-sm btn-light border py-0 px-2" data-scroll-left title="Scroll Left" aria-label="Scroll table left">
-        <i data-lucide="chevron-left" style="width: 14px; height: 14px;"></i>
-      </button>
-      <button type="button" class="btn btn-sm btn-light border py-0 px-2" data-scroll-right title="Scroll Right" aria-label="Scroll table right">
-        <i data-lucide="chevron-right" style="width: 14px; height: 14px;"></i>
-      </button>
-    </div>
-  </div>
-  <div class="table-top-scrollbar d-none" data-top-scrollbar>
-    <div class="table-top-scrollbar-inner" data-top-scrollbar-inner></div>
-  </div>
-  <div class="table-responsive" data-scroll-viewport>
-    <table class="table table-saas mb-0">
+<div class="card card-custom overflow-hidden">
+  <div class="table-responsive">
+    <table class="table table-saas mb-0 align-middle">
       <thead>
         <tr>
-          <th class="sticky-col-left">Application</th>
-          <th>Provider &amp; Identifiers</th>
-          <th>Key Name</th>
+          <th>Key &amp; Application</th>
+          <th>Identifiers</th>
           <th>Owner</th>
           <th>Allowed Models</th>
-          <th>Created / Rotated</th>
-          <th>Expiry Date</th>
+          <th>Lifecycle</th>
           <th>Status</th>
-          <th class="text-end sticky-col-right">Actions</th>
+          <th class="text-end">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -154,86 +138,107 @@
           {% set is_expired = (days_left is not none and days_left < 0 and key.status != 'Revoked') %}
 
           <tr class="{% if is_critical_7d %}row-expiring-7d{% endif %}">
-            <td class="sticky-col-left">
-              <div class="fw-semibold text-dark">{{ key.application.name if key.application else 'Standalone' }}</div>
-              <div class="mt-1">
+            <td>
+              <a href="{{ url_for('api_keys.detail', key_id=key.id) }}" class="fw-semibold text-dark text-decoration-none d-inline-block mb-1">{{ key.name }}</a>
+              <div class="d-flex flex-wrap align-items-center gap-1">
+                <span class="text-muted small">{{ key.application.name if key.application else 'Standalone' }}</span>
+                <span class="text-muted" style="font-size: 0.7rem;">&bull;</span>
                 {% if key.environment == 'Production' %}
-                  <span class="badge badge-soft-danger">Production</span>
+                  <span class="badge badge-soft-danger" style="font-size: 0.68rem;">Prod</span>
                 {% else %}
-                  <span class="badge badge-soft-warning">UAT</span>
+                  <span class="badge badge-soft-warning" style="font-size: 0.68rem;">UAT</span>
+                {% endif %}
+                <span class="badge-provider badge-{{ key.provider.lower().replace(' ', '-') }}" style="font-size: 0.68rem;">{{ key.provider }}</span>
+              </div>
+            </td>
+            <td>
+              <div class="d-flex flex-column gap-1">
+                {% if key.decrypted_project_name %}
+                <div>
+                  <span class="secret-chip">
+                    <span class="text-muted">Proj:</span>
+                    <span id="inv_proj_{{ key.id }}" data-value="{{ key.decrypted_project_name }}" data-masked-value="••••••" data-masked="true">••••••</span>
+                    <button type="button" class="btn-reveal-secret" data-target="inv_proj_{{ key.id }}" title="Reveal Project">
+                      <i data-lucide="eye" style="width: 12px; height: 12px;"></i>
+                    </button>
+                    <button type="button" class="btn-reveal-secret copy-btn" data-copy="{{ key.decrypted_project_name }}" title="Copy Project">
+                      <i data-lucide="copy" style="width: 11px; height: 11px;"></i>
+                    </button>
+                  </span>
+                </div>
+                {% endif %}
+                {% if key.decrypted_key_id %}
+                <div>
+                  <span class="secret-chip">
+                    <span class="text-muted">Key:</span>
+                    <span id="inv_key_{{ key.id }}" data-value="{{ key.decrypted_key_id }}" data-masked-value="••••••" data-masked="true">••••••</span>
+                    <button type="button" class="btn-reveal-secret" data-target="inv_key_{{ key.id }}" title="Reveal Key ID">
+                      <i data-lucide="eye" style="width: 12px; height: 12px;"></i>
+                    </button>
+                    <button type="button" class="btn-reveal-secret copy-btn" data-copy="{{ key.decrypted_key_id }}" title="Copy Key ID">
+                      <i data-lucide="copy" style="width: 11px; height: 11px;"></i>
+                    </button>
+                  </span>
+                </div>
+                {% endif %}
+                {% if key.decrypted_workspace_id %}
+                <div>
+                  <span class="secret-chip">
+                    <span class="text-muted">WS:</span>
+                    <span id="inv_ws_{{ key.id }}" data-value="{{ key.decrypted_workspace_id }}" data-masked-value="••••••" data-masked="true">••••••</span>
+                    <button type="button" class="btn-reveal-secret" data-target="inv_ws_{{ key.id }}" title="Reveal Workspace ID">
+                      <i data-lucide="eye" style="width: 12px; height: 12px;"></i>
+                    </button>
+                    <button type="button" class="btn-reveal-secret copy-btn" data-copy="{{ key.decrypted_workspace_id }}" title="Copy Workspace ID">
+                      <i data-lucide="copy" style="width: 11px; height: 11px;"></i>
+                    </button>
+                  </span>
+                </div>
+                {% endif %}
+                {% if not key.decrypted_project_name and not key.decrypted_key_id and not key.decrypted_workspace_id %}
+                <span class="text-muted small">&mdash;</span>
                 {% endif %}
               </div>
             </td>
-            <td>
-              <div class="mb-1">
-                <span class="badge-provider badge-{{ key.provider.lower().replace(' ', '-') }}">{{ key.provider }}</span>
+            <td class="text-nowrap">
+              <div class="d-inline-flex align-items-center gap-2">
+                <span class="owner-avatar-sm">{{ key.owner_name[:1].upper() if key.owner_name else 'K' }}</span>
+                <span class="fw-medium text-dark small">{{ key.owner_name }}</span>
               </div>
-              {% if key.decrypted_project_name %}
-              <div class="mb-1">
-                <span class="secret-chip">
-                  <span class="text-muted">Proj:</span>
-                  <span id="inv_proj_{{ key.id }}" data-value="{{ key.decrypted_project_name }}" data-masked-value="••••••••" data-masked="true">••••••••</span>
-                  <button type="button" class="btn-reveal-secret" data-target="inv_proj_{{ key.id }}" title="Reveal Project">
-                    <i data-lucide="eye" style="width: 12px; height: 12px;"></i>
-                  </button>
-                </span>
-              </div>
-              {% endif %}
-              {% if key.decrypted_key_id %}
-              <div class="mb-1">
-                <span class="secret-chip">
-                  <span class="text-muted">Key:</span>
-                  <span id="inv_key_{{ key.id }}" data-value="{{ key.decrypted_key_id }}" data-masked-value="••••••••" data-masked="true">••••••••</span>
-                  <button type="button" class="btn-reveal-secret" data-target="inv_key_{{ key.id }}" title="Reveal Key ID">
-                    <i data-lucide="eye" style="width: 12px; height: 12px;"></i>
-                  </button>
-                </span>
-              </div>
-              {% endif %}
-              {% if key.decrypted_workspace_id %}
-              <div>
-                <span class="secret-chip">
-                  <span class="text-muted">WS:</span>
-                  <span id="inv_ws_{{ key.id }}" data-value="{{ key.decrypted_workspace_id }}" data-masked-value="••••••••" data-masked="true">••••••••</span>
-                  <button type="button" class="btn-reveal-secret" data-target="inv_ws_{{ key.id }}" title="Reveal Workspace ID">
-                    <i data-lucide="eye" style="width: 12px; height: 12px;"></i>
-                  </button>
-                </span>
-              </div>
-              {% endif %}
             </td>
-            <td>
-              <a href="{{ url_for('api_keys.detail', key_id=key.id) }}" class="fw-semibold text-dark text-decoration-none">{{ key.name }}</a>
-            </td>
-            <td class="fw-medium text-dark">{{ key.owner_name }}</td>
-            <td style="min-width: 190px; max-width: 240px;">
+            <td style="max-width: 210px;">
               {% if key.allowed_models %}
-                <div class="d-flex flex-wrap gap-1">
-                  {% for model in key.allowed_models.split(',') %}
-                    <span class="badge badge-soft-slate">{{ model.strip() }}</span>
+                {% set models_list = key.allowed_models.split(',') | map('trim') | reject('equalto', '') | list %}
+                <div class="d-flex flex-wrap gap-1 align-items-center">
+                  {% for model in models_list[:2] %}
+                    <span class="badge badge-soft-slate">{{ model }}</span>
                   {% endfor %}
+                  {% if models_list|length > 2 %}
+                    <span class="badge badge-soft-primary" title="{{ models_list[2:] | join(', ') }}">+{{ models_list|length - 2 }} more</span>
+                  {% endif %}
                 </div>
               {% else %}
-                <span class="text-muted">All</span>
+                <span class="text-muted small">All</span>
               {% endif %}
-            </td>
-            <td class="text-muted text-nowrap" style="font-size: 0.8rem;">
-              <div><span class="text-muted">Created:</span> {{ key.created_at.strftime('%Y-%m-%d') if key.created_at else '-' }}</div>
-              <div><span class="text-muted">Rotated:</span> {{ key.last_rotated_at.strftime('%Y-%m-%d') if key.last_rotated_at else '-' }}</div>
             </td>
             <td class="text-nowrap">
               {% if key.expires_at %}
-                <div class="fw-medium">{{ key.expires_at.strftime('%Y-%m-%d') }}</div>
-                {% if is_critical_7d %}
-                  <span class="badge bg-danger mt-1">Expires in {{ days_left }}d</span>
-                {% elif is_expired %}
-                  <span class="badge bg-dark mt-1">Expired</span>
-                {% else %}
-                  <span class="text-muted" style="font-size: 0.74rem;">{{ days_left }}d left</span>
-                {% endif %}
+                <div class="d-flex align-items-center gap-1">
+                  <span class="fw-medium small text-dark">{{ key.expires_at.strftime('%Y-%m-%d') }}</span>
+                  {% if is_critical_7d %}
+                    <span class="badge bg-danger" style="font-size: 0.68rem;">{{ days_left }}d left</span>
+                  {% elif is_expired %}
+                    <span class="badge bg-dark" style="font-size: 0.68rem;">Expired</span>
+                  {% else %}
+                    <span class="text-muted" style="font-size: 0.72rem;">({{ days_left }}d)</span>
+                  {% endif %}
+                </div>
               {% else %}
-                <span class="text-muted">-</span>
+                <span class="text-muted small">-</span>
               {% endif %}
+              <div class="text-muted" style="font-size: 0.73rem;">
+                Rotated: {{ key.last_rotated_at.strftime('%Y-%m-%d') if key.last_rotated_at else '-' }}
+              </div>
             </td>
             <td>
               {% if is_critical_7d %}
@@ -246,7 +251,7 @@
                 <span class="badge badge-soft-slate">{{ key.status }}</span>
               {% endif %}
             </td>
-            <td class="text-end text-nowrap sticky-col-right">
+            <td class="text-end text-nowrap">
               <a href="{{ url_for('api_keys.detail', key_id=key.id) }}" class="btn btn-sm btn-light border py-1 px-2" title="View Details">
                 <i data-lucide="eye"></i>
               </a>
@@ -292,7 +297,7 @@
           {% endfor %}
         {% else %}
           <tr>
-            <td colspan="9" class="text-center py-5 text-muted">No API keys found matching your filters.</td>
+            <td colspan="7" class="text-center py-5 text-muted">No API keys found matching your filters.</td>
           </tr>
         {% endif %}
       </tbody>
