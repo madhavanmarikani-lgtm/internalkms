@@ -75,7 +75,6 @@ def main():
 
     app = create_app('production')
     with app.app_context():
-        print(f"Connected DB dialect: {db.engine.dialect.name}")
         if args.key_id is not None:
             key = db.session.get(APIKeyMetadata, args.key_id)
             keys = [key] if key else []

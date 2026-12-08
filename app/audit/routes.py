@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from flask import Blueprint, render_template, request, Response
 from flask_login import login_required
 from app.models import AuditLog
+from app.auth.decorators import admin_required
 
 audit_bp = Blueprint('audit', __name__, url_prefix='/audit')
 
@@ -56,6 +57,7 @@ def _build_filtered_audit_query():
 
 @audit_bp.route('', methods=['GET'])
 @login_required
+@admin_required
 def index():
     query, filters = _build_filtered_audit_query()
     logs = query.order_by(AuditLog.timestamp.desc()).limit(200).all()
@@ -74,6 +76,7 @@ def index():
 
 @audit_bp.route('/export', methods=['GET'])
 @login_required
+@admin_required
 def export_csv():
     query, _ = _build_filtered_audit_query()
     logs = query.order_by(AuditLog.timestamp.desc()).limit(1000).all()

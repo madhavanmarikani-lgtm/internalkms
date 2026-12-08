@@ -22,6 +22,9 @@
     {% for app in applications %}
     {% set active_cnt = app.api_keys | selectattr('status', 'equalto', 'Active') | list | length %}
     {% set expiring_cnt = app.api_keys | selectattr('status', 'equalto', 'Expiring Soon') | list | length %}
+    {% set key_envs = app.api_keys | map(attribute='environment') | list %}
+    {% set has_prod = ('Production' in key_envs) or (not key_envs and app.environment == 'Production') %}
+    {% set has_uat = ('UAT' in key_envs) or (not key_envs and app.environment == 'UAT') %}
     <div class="col-md-6 col-xl-4">
       <div class="card card-custom h-100 p-4 d-flex flex-column justify-content-between">
         <div>
@@ -34,10 +37,14 @@
               <div>
                 <h6 class="fw-bold mb-1 text-dark">{{ app.name }}</h6>
                 <div class="d-flex flex-wrap align-items-center gap-1">
-                  {% if app.environment == 'Production' %}
+                  {% if has_prod %}
                     <span class="badge badge-soft-danger" style="font-size: 0.7rem;">Production</span>
-                  {% else %}
+                  {% endif %}
+                  {% if has_uat %}
                     <span class="badge badge-soft-warning" style="font-size: 0.7rem;">UAT</span>
+                  {% endif %}
+                  {% if not has_prod and not has_uat and app.environment %}
+                    <span class="badge badge-soft-slate" style="font-size: 0.7rem;">{{ app.environment }}</span>
                   {% endif %}
                   <span class="badge badge-soft-success" style="font-size: 0.7rem;">{{ app.status }}</span>
                   {% if app.server_provider %}
@@ -86,8 +93,13 @@
                 <a href="{{ url_for('api_keys.detail', key_id=k.id) }}"
                    class="p-2 rounded border text-decoration-none d-flex justify-content-between align-items-center {% if is_critical_7d %}row-expiring-7d border-danger{% else %}bg-light{% endif %}">
                   <div>
-                    <div class="d-flex align-items-center gap-1 mb-1">
+                    <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
                       <span class="badge-provider badge-{{ k.provider.lower().replace(' ', '-') }}" style="font-size: 0.68rem;">{{ k.provider }}</span>
+                      {% if k.environment == 'Production' %}
+                        <span class="badge badge-soft-danger" style="font-size: 0.65rem;">Production</span>
+                      {% else %}
+                        <span class="badge badge-soft-warning" style="font-size: 0.65rem;">{{ k.environment }}</span>
+                      {% endif %}
                       <span class="fw-semibold text-dark small">{{ k.name }}</span>
                     </div>
                     <div class="text-muted" style="font-size: 0.74rem;">

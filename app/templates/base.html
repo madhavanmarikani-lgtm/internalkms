@@ -103,12 +103,14 @@
           {% endif %}
         </a>
       </li>
+      {% if current_user.is_authenticated and current_user.is_admin %}
       <li>
         <a href="{{ url_for('audit.index') }}" class="nav-item-link {% if request.endpoint and request.endpoint.startswith('audit.') %}active{% endif %}">
           <i data-lucide="file-text"></i>
           <span>Audit Logs</span>
         </a>
       </li>
+      {% endif %}
 
       {% if current_user.is_authenticated and current_user.is_admin %}
       <li class="nav-section-title">Administration</li>

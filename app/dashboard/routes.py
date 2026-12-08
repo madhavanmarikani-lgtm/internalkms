@@ -1,6 +1,6 @@
 from datetime import datetime, timezone, timedelta
 from flask import Blueprint, render_template
-from flask_login import login_required
+from flask_login import login_required, current_user
 from sqlalchemy import func
 from app.extensions import db
 from app.models import APIKeyMetadata, Application, ExpiryAlert, AuditLog, KeyRotationLog
@@ -67,8 +67,12 @@ def index():
         ExpiryAlert.triggered_at.desc()
     ).limit(5).all()
     
-    # Recent audit logs
-    recent_audits = AuditLog.query.order_by(AuditLog.timestamp.desc()).limit(7).all()
+    # Recent audit logs (Admin only)
+    recent_audits = (
+        AuditLog.query.order_by(AuditLog.timestamp.desc()).limit(7).all()
+        if current_user.is_admin
+        else []
+    )
     
     # Monthly budget sum
     budget_sum = db.session.query(func.sum(APIKeyMetadata.monthly_budget_limit)).scalar() or 0.0

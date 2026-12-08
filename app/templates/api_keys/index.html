@@ -206,11 +206,13 @@
               <a href="{{ url_for('api_keys.detail', key_id=key.id) }}" class="fw-semibold text-dark text-decoration-none">{{ key.name }}</a>
             </td>
             <td class="fw-medium text-dark">{{ key.owner_name }}</td>
-            <td>
+            <td style="min-width: 190px; max-width: 240px;">
               {% if key.allowed_models %}
-                {% for model in key.allowed_models.split(',') %}
-                  <span class="badge badge-soft-slate mb-1">{{ model.strip() }}</span>
-                {% endfor %}
+                <div class="d-flex flex-wrap gap-1">
+                  {% for model in key.allowed_models.split(',') %}
+                    <span class="badge badge-soft-slate">{{ model.strip() }}</span>
+                  {% endfor %}
+                </div>
               {% else %}
                 <span class="text-muted">All</span>
               {% endif %}

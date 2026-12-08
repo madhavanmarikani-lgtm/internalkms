@@ -136,9 +136,9 @@
   </div>
 </div>
 
-<!-- Upcoming Expirations & Recent Activities -->
+<!-- Upcoming Expirations -->
 <div class="row g-3 mb-4">
-  <div class="col-lg-6">
+  <div class="{% if current_user.is_admin %}col-lg-6{% else %}col-12{% endif %}">
     <div class="card card-custom p-4 h-100">
       <div class="d-flex justify-content-between align-items-center mb-3">
         <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
@@ -170,6 +170,7 @@
     </div>
   </div>
 
+  {% if current_user.is_admin %}
   <div class="col-lg-6">
     <div class="card card-custom p-4 h-100">
       <div class="d-flex justify-content-between align-items-center mb-3">
@@ -201,6 +202,7 @@
       {% endif %}
     </div>
   </div>
+  {% endif %}
 </div>
 
 <!-- Active Key Registry Table -->

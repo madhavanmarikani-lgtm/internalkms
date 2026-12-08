@@ -99,11 +99,19 @@ def test_role_authorization_viewer_blocked_from_admin_pages(test_client):
     assert res.status_code == 200
     assert b'Admin access is required' in res.data
 
-    # Viewer sees Get Daily Report and NO Key Rotation
+    # Viewer sees Get Daily Report and NO Key Rotation or Recent Activities / Audit Logs
     dash = test_client.get('/dashboard')
     assert b'Get Daily Report' in dash.data
     assert b'--&gt;' in dash.data or b'-->' in dash.data
     assert b'Key Rotation' not in dash.data
+    assert b'Recent Activities' not in dash.data
+    assert b'Audit Logs' not in dash.data
+
+    # Viewer blocked from Audit Logs and CSV export
+    audit_res = test_client.get('/audit', follow_redirects=True)
+    assert b'Admin access is required' in audit_res.data
+    audit_export_res = test_client.get('/audit/export', follow_redirects=True)
+    assert b'Admin access is required' in audit_export_res.data
 
     detail = test_client.get('/api-keys/1')
     assert b'Rotation History' not in detail.data
