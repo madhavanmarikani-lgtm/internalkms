@@ -113,22 +113,37 @@
 </div>
 
 <!-- Inventory Table -->
-<div class="card card-custom overflow-hidden">
-  <div class="table-responsive">
+<div class="card card-custom overflow-hidden table-scroll-container" data-table-scroll>
+  <div class="table-scroll-bar d-none" data-scroll-bar>
+    <div class="d-flex align-items-center gap-2 text-muted small">
+      <i data-lucide="move-horizontal" style="width: 14px; height: 14px;"></i>
+      <span>More columns available on the side</span>
+    </div>
+    <div class="d-flex align-items-center gap-1">
+      <button type="button" class="btn btn-sm btn-light border py-0 px-2" data-scroll-left title="Scroll Left" aria-label="Scroll table left">
+        <i data-lucide="chevron-left" style="width: 14px; height: 14px;"></i>
+      </button>
+      <button type="button" class="btn btn-sm btn-light border py-0 px-2" data-scroll-right title="Scroll Right" aria-label="Scroll table right">
+        <i data-lucide="chevron-right" style="width: 14px; height: 14px;"></i>
+      </button>
+    </div>
+  </div>
+  <div class="table-top-scrollbar d-none" data-top-scrollbar>
+    <div class="table-top-scrollbar-inner" data-top-scrollbar-inner></div>
+  </div>
+  <div class="table-responsive" data-scroll-viewport>
     <table class="table table-saas mb-0">
       <thead>
         <tr>
-          <th>Application</th>
-          <th>Environment</th>
+          <th class="sticky-col-left">Application</th>
           <th>Provider &amp; Identifiers</th>
           <th>Key Name</th>
           <th>Owner</th>
           <th>Allowed Models</th>
-          <th>Created</th>
+          <th>Created / Rotated</th>
           <th>Expiry Date</th>
-          <th>Last Rotated</th>
           <th>Status</th>
-          <th class="text-end">Actions</th>
+          <th class="text-end sticky-col-right">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -139,15 +154,15 @@
           {% set is_expired = (days_left is not none and days_left < 0 and key.status != 'Revoked') %}
 
           <tr class="{% if is_critical_7d %}row-expiring-7d{% endif %}">
-            <td class="fw-semibold text-dark">
-              {{ key.application.name if key.application else 'Standalone' }}
-            </td>
-            <td>
-              {% if key.environment == 'Production' %}
-                <span class="badge badge-soft-danger">Production</span>
-              {% else %}
-                <span class="badge badge-soft-warning">UAT</span>
-              {% endif %}
+            <td class="sticky-col-left">
+              <div class="fw-semibold text-dark">{{ key.application.name if key.application else 'Standalone' }}</div>
+              <div class="mt-1">
+                {% if key.environment == 'Production' %}
+                  <span class="badge badge-soft-danger">Production</span>
+                {% else %}
+                  <span class="badge badge-soft-warning">UAT</span>
+                {% endif %}
+              </div>
             </td>
             <td>
               <div class="mb-1">
@@ -200,7 +215,10 @@
                 <span class="text-muted">All</span>
               {% endif %}
             </td>
-            <td class="text-muted text-nowrap">{{ key.created_at.strftime('%Y-%m-%d') if key.created_at else '-' }}</td>
+            <td class="text-muted text-nowrap" style="font-size: 0.8rem;">
+              <div><span class="text-muted">Created:</span> {{ key.created_at.strftime('%Y-%m-%d') if key.created_at else '-' }}</div>
+              <div><span class="text-muted">Rotated:</span> {{ key.last_rotated_at.strftime('%Y-%m-%d') if key.last_rotated_at else '-' }}</div>
+            </td>
             <td class="text-nowrap">
               {% if key.expires_at %}
                 <div class="fw-medium">{{ key.expires_at.strftime('%Y-%m-%d') }}</div>
@@ -215,7 +233,6 @@
                 <span class="text-muted">-</span>
               {% endif %}
             </td>
-            <td class="text-muted text-nowrap">{{ key.last_rotated_at.strftime('%Y-%m-%d') if key.last_rotated_at else '-' }}</td>
             <td>
               {% if is_critical_7d %}
                 <span class="badge badge-soft-danger">Expiring Soon</span>
@@ -227,7 +244,7 @@
                 <span class="badge badge-soft-slate">{{ key.status }}</span>
               {% endif %}
             </td>
-            <td class="text-end text-nowrap">
+            <td class="text-end text-nowrap sticky-col-right">
               <a href="{{ url_for('api_keys.detail', key_id=key.id) }}" class="btn btn-sm btn-light border py-1 px-2" title="View Details">
                 <i data-lucide="eye"></i>
               </a>
@@ -273,7 +290,7 @@
           {% endfor %}
         {% else %}
           <tr>
-            <td colspan="11" class="text-center py-5 text-muted">No API keys found matching your filters.</td>
+            <td colspan="9" class="text-center py-5 text-muted">No API keys found matching your filters.</td>
           </tr>
         {% endif %}
       </tbody>

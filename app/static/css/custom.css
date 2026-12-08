@@ -249,6 +249,125 @@ body.sidebar-open {
   box-shadow: inset 3px 0 0 var(--saas-danger);
 }
 
+/* Horizontal Scroll Affordances & Sticky Columns */
+.table-scroll-container {
+  position: relative;
+}
+
+.table-scroll-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 0.9rem;
+  background-color: #F8FAFC;
+  border-bottom: 1px solid var(--saas-border);
+}
+
+.table-top-scrollbar {
+  overflow-x: auto;
+  overflow-y: hidden;
+  height: 10px;
+  background-color: #F8FAFC;
+  border-bottom: 1px solid #EEF2F7;
+}
+
+.table-top-scrollbar-inner {
+  height: 1px;
+}
+
+.table-scroll-container .table-responsive {
+  cursor: grab;
+  scrollbar-width: thin;
+  scrollbar-color: #CBD5E1 #F8FAFC;
+}
+
+.table-scroll-container .table-responsive.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.table-scroll-container .table-responsive::-webkit-scrollbar,
+.table-top-scrollbar::-webkit-scrollbar {
+  height: 8px;
+}
+
+.table-scroll-container .table-responsive::-webkit-scrollbar-track,
+.table-top-scrollbar::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+
+.table-scroll-container .table-responsive::-webkit-scrollbar-thumb,
+.table-top-scrollbar::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 4px;
+}
+
+.table-scroll-container .table-responsive::-webkit-scrollbar-thumb:hover,
+.table-top-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+.table-saas th.sticky-col-left,
+.table-saas td.sticky-col-left {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background-color: #FFFFFF;
+}
+
+.table-saas thead th.sticky-col-left {
+  background-color: #F8FAFC;
+  z-index: 3;
+}
+
+.table-saas th.sticky-col-right,
+.table-saas td.sticky-col-right {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background-color: #FFFFFF;
+}
+
+.table-saas thead th.sticky-col-right {
+  background-color: #F8FAFC;
+  z-index: 3;
+}
+
+.table-saas tbody tr:hover td.sticky-col-left,
+.table-saas tbody tr:hover td.sticky-col-right {
+  background-color: #F8FAFC;
+}
+
+.table-saas tbody tr.row-expiring-7d td.sticky-col-left,
+.table-saas tbody tr.row-expiring-7d td.sticky-col-right {
+  background-color: #FEF2F2;
+}
+
+.table-scroll-container.has-scroll-left .sticky-col-left {
+  box-shadow: 6px 0 10px -6px rgba(15, 23, 42, 0.16);
+}
+
+.table-scroll-container.has-scroll-right .sticky-col-right {
+  box-shadow: -6px 0 10px -6px rgba(15, 23, 42, 0.16);
+}
+
+[data-theme="dark"] .table-scroll-bar,
+[data-theme="dark"] .table-top-scrollbar,
+[data-theme="dark"] .table-saas thead th.sticky-col-left,
+[data-theme="dark"] .table-saas thead th.sticky-col-right {
+  background-color: #0F172A;
+}
+
+[data-theme="dark"] .table-saas td.sticky-col-left,
+[data-theme="dark"] .table-saas td.sticky-col-right {
+  background-color: #1E293B;
+}
+
+[data-theme="dark"] .table-saas tbody tr:hover td.sticky-col-left,
+[data-theme="dark"] .table-saas tbody tr:hover td.sticky-col-right {
+  background-color: #243247;
+}
+
 /* Soft Badges & Provider Pills */
 .badge-soft-success { background-color: #DCFCE7; color: #15803D; font-weight: 600; }
 .badge-soft-warning { background-color: #FEF3C7; color: #B45309; font-weight: 600; }

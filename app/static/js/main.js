@@ -136,4 +136,95 @@ document.addEventListener('DOMContentLoaded', () => {
       syncThemeIcon();
     });
   }
+
+  // 7. Horizontal Table Scroll Indicator, Top Scrollbar, Arrow Buttons & Drag-to-Pan
+  document.querySelectorAll('[data-table-scroll]').forEach(container => {
+    const viewport = container.querySelector('[data-scroll-viewport]');
+    const scrollBar = container.querySelector('[data-scroll-bar]');
+    const topScrollbar = container.querySelector('[data-top-scrollbar]');
+    const topInner = container.querySelector('[data-top-scrollbar-inner]');
+    const leftBtn = container.querySelector('[data-scroll-left]');
+    const rightBtn = container.querySelector('[data-scroll-right]');
+    if (!viewport) return;
+
+    let isSyncing = false;
+
+    function updateScrollState() {
+      const overflow = viewport.scrollWidth - viewport.clientWidth > 2;
+      if (scrollBar) scrollBar.classList.toggle('d-none', !overflow);
+      if (topScrollbar) topScrollbar.classList.toggle('d-none', !overflow);
+      if (topInner) topInner.style.width = `${viewport.scrollWidth}px`;
+
+      const atStart = viewport.scrollLeft <= 2;
+      const atEnd = viewport.scrollLeft + viewport.clientWidth >= viewport.scrollWidth - 2;
+      container.classList.toggle('has-scroll-left', overflow && !atStart);
+      container.classList.toggle('has-scroll-right', overflow && !atEnd);
+
+      if (leftBtn) leftBtn.disabled = atStart;
+      if (rightBtn) rightBtn.disabled = atEnd;
+    }
+
+    viewport.addEventListener('scroll', () => {
+      if (!isSyncing && topScrollbar) {
+        isSyncing = true;
+        topScrollbar.scrollLeft = viewport.scrollLeft;
+        isSyncing = false;
+      }
+      updateScrollState();
+    });
+
+    if (topScrollbar) {
+      topScrollbar.addEventListener('scroll', () => {
+        if (!isSyncing) {
+          isSyncing = true;
+          viewport.scrollLeft = topScrollbar.scrollLeft;
+          isSyncing = false;
+        }
+      });
+    }
+
+    if (leftBtn) {
+      leftBtn.addEventListener('click', () => {
+        viewport.scrollBy({ left: -260, behavior: 'smooth' });
+      });
+    }
+
+    if (rightBtn) {
+      rightBtn.addEventListener('click', () => {
+        viewport.scrollBy({ left: 260, behavior: 'smooth' });
+      });
+    }
+
+    // Click-and-drag horizontal panning
+    let isDown = false;
+    let startX = 0;
+    let startScrollLeft = 0;
+
+    viewport.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      if (e.target.closest('a, button, input, select, textarea, .modal')) return;
+      isDown = true;
+      startX = e.pageX;
+      startScrollLeft = viewport.scrollLeft;
+      viewport.classList.add('is-dragging');
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!isDown) return;
+      isDown = false;
+      viewport.classList.remove('is-dragging');
+    });
+
+    viewport.addEventListener('mousemove', (e) => {
+      if (!isDown) return;
+      const dx = e.pageX - startX;
+      if (Math.abs(dx) > 4) {
+        e.preventDefault();
+        viewport.scrollLeft = startScrollLeft - dx;
+      }
+    });
+
+    window.addEventListener('resize', updateScrollState);
+    updateScrollState();
+  });
 });
