@@ -6,9 +6,6 @@
   <title>{% block title %}Dashboard{% endblock %} - {{ global_app_title or 'AI Key Manager' }}</title>
 
   <script>
-    if (localStorage.getItem('ai_km_theme') === 'dark') {
-      document.documentElement.setAttribute('data-theme', 'dark');
-    }
     if (localStorage.getItem('ai_km_sidebar_collapsed') === 'true') {
       document.documentElement.classList.add('sidebar-collapsed');
     }
@@ -172,11 +169,6 @@
           <span class="d-inline d-sm-none">Report</span>
         </button>
         {% endif %}
-
-        <!-- Dark Mode Toggle -->
-        <button type="button" class="btn btn-light border btn-sm rounded-circle p-2 text-secondary" id="themeToggleBtn" title="Toggle Dark Mode" aria-label="Toggle Dark Mode">
-          <i data-lucide="moon" id="themeToggleIcon"></i>
-        </button>
 
         <a href="{{ url_for('alerts.index') }}" class="btn btn-light border position-relative btn-sm rounded-circle p-2 text-secondary" title="Expiry Alerts">
           <i data-lucide="bell"></i>

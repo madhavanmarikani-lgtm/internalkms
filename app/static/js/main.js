@@ -126,32 +126,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // 6. Dark Mode Toggle
-  const themeBtn = document.getElementById('themeToggleBtn');
-  function syncThemeIcon() {
-    if (!themeBtn) return;
-    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    themeBtn.innerHTML = isDark ? '<i data-lucide="sun"></i>' : '<i data-lucide="moon"></i>';
-    themeBtn.title = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
-    if (typeof lucide !== 'undefined') lucide.createIcons();
-  }
-
-  if (themeBtn) {
-    syncThemeIcon();
-    themeBtn.addEventListener('click', () => {
-      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-      if (isDark) {
-        document.documentElement.removeAttribute('data-theme');
-        localStorage.setItem('ai_km_theme', 'light');
-      } else {
-        document.documentElement.setAttribute('data-theme', 'dark');
-        localStorage.setItem('ai_km_theme', 'dark');
-      }
-      syncThemeIcon();
-    });
-  }
-
-  // 7. Horizontal Table Scroll Indicator, Top Scrollbar, Arrow Buttons & Drag-to-Pan
+  // 6. Horizontal Table Scroll Indicator, Top Scrollbar, Arrow Buttons & Drag-to-Pan
   document.querySelectorAll('[data-table-scroll]').forEach(container => {
     const viewport = container.querySelector('[data-scroll-viewport]');
     const scrollBar = container.querySelector('[data-scroll-bar]');
@@ -261,5 +236,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     alertEl.addEventListener('mouseleave', startTimer);
     startTimer();
+  });
+
+  // 9. Portal Bootstrap modals to document.body so card backdrop-filter never traps them behind the backdrop
+  document.addEventListener('show.bs.modal', (e) => {
+    if (e.target && e.target.parentNode !== document.body) {
+      document.body.appendChild(e.target);
+    }
   });
 });
