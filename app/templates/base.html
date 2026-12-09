@@ -36,6 +36,15 @@
   {% block extra_head %}{% endblock %}
 </head>
 <body>
+  <!-- Omnitrix Loader Overlay -->
+  <div id="omnitrixLoader" class="omnitrix-loader-overlay" aria-hidden="true">
+    <div class="omnitrix-loader-core">
+      <div class="omnitrix-ring-outer"></div>
+      <div class="omnitrix-ring-inner"></div>
+      <img src="{{ url_for('static', filename='images/omnitrix.png') }}" alt="Loading" class="omnitrix-loader-dial">
+    </div>
+    <div class="omnitrix-loader-text">LOADING VAULT...</div>
+  </div>
 
   <!-- Mobile Sidebar Backdrop -->
   <div id="sidebarOverlay" class="position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-50 d-none" style="z-index: 1025;"></div>

@@ -244,4 +244,42 @@ document.addEventListener('DOMContentLoaded', () => {
       document.body.appendChild(e.target);
     }
   });
+
+  // 10. Omnitrix Loader Lifecycle
+  const omnitrixLoader = document.getElementById('omnitrixLoader');
+  if (omnitrixLoader) {
+    const hideLoader = () => omnitrixLoader.classList.add('is-hidden');
+    const showLoader = () => omnitrixLoader.classList.remove('is-hidden');
+
+    // Fade out quickly once initial DOM is ready
+    requestAnimationFrame(() => setTimeout(hideLoader, 180));
+    window.addEventListener('pageshow', hideLoader);
+
+    // Show on internal page navigation (skip downloads, anchors, modals, new tabs)
+    document.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = e.target.closest('a[href]');
+      if (!link) return;
+      const href = link.getAttribute('href') || '';
+      if (
+        !href ||
+        href.startsWith('#') ||
+        href.startsWith('javascript:') ||
+        link.target === '_blank' ||
+        link.hasAttribute('download') ||
+        link.hasAttribute('data-bs-toggle') ||
+        href.includes('/export') ||
+        href.includes('/download')
+      ) {
+        return;
+      }
+      showLoader();
+    });
+
+    // Show on form submissions
+    document.addEventListener('submit', (e) => {
+      if (e.defaultPrevented) return;
+      showLoader();
+    });
+  }
 });
