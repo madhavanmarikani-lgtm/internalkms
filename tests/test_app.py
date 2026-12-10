@@ -324,3 +324,15 @@ def test_change_password_and_smtp_alert(test_client, app, monkeypatch):
         count2 = send_daily_expiry_reminders()
         assert count2 == 0
         assert len(sent_messages) == 1
+
+
+def test_custom_404_page(test_client):
+    res = test_client.get('/nonexistent-vault-route')
+    assert res.status_code == 404
+    assert b'Coordinates Not Found' in res.data
+    assert b'Go to Sign In' in res.data
+
+    login(test_client, 'test_viewer', 'ViewerPass123')
+    auth_res = test_client.get('/another-missing-page')
+    assert auth_res.status_code == 404
+    assert b'Back to Dashboard' in auth_res.data

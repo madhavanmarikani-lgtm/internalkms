@@ -52,6 +52,11 @@ def create_app(config_name=None):
     app.register_blueprint(audit_bp)
     app.register_blueprint(admin_bp)
 
+    @app.errorhandler(404)
+    def page_not_found(error):
+        from flask import render_template
+        return render_template('errors/404.html'), 404
+
     # Start daily 10:30 AM IST reminder scheduler
     from app.services.scheduler_service import init_scheduler
     init_scheduler(app)
