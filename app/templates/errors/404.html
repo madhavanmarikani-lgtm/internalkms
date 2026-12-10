@@ -15,70 +15,175 @@
 
   <style>
     body.error-canvas {
-      background: linear-gradient(rgba(5, 14, 6, 0.55), rgba(4, 10, 5, 0.72)),
-                  url("{{ url_for('static', filename='images/ben10-bg.jpg') }}") center/cover no-repeat fixed;
+      position: relative;
       min-height: 100vh;
+      background-color: #0E0506;
+      overflow-x: hidden;
+    }
+    body.error-canvas::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background: url("{{ url_for('static', filename='images/ben10-bg.jpg') }}") center/cover no-repeat;
+      filter: hue-rotate(-95deg) saturate(1.25) brightness(0.55);
+      pointer-events: none;
+    }
+    body.error-canvas::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background: radial-gradient(circle at center, rgba(185, 28, 28, 0.18) 0%, rgba(10, 4, 5, 0.78) 100%);
+      pointer-events: none;
     }
     .error-card {
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      position: relative;
+      z-index: 1;
+      background: rgba(18, 9, 10, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
       border-radius: 18px;
-      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6), 0 0 0 1.5px rgba(74, 148, 62, 0.55);
+      box-shadow: 0 25px 55px -12px rgba(0, 0, 0, 0.8), 0 0 0 1.5px rgba(239, 68, 68, 0.45), 0 0 36px rgba(220, 38, 38, 0.22);
       max-width: 480px;
       width: 100%;
+      color: #F9EFEF;
     }
     .error-dial-wrap {
-      width: 76px;
-      height: 76px;
+      width: 84px;
+      height: 84px;
       border-radius: 50%;
-      background: #0B0F0C;
-      border: 2px solid #4A943E;
+      background: #09090B;
+      border: 2px solid #EF4444;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 0 24px rgba(74, 148, 62, 0.45);
+      animation: omnitrixTimeoutPulse 1.6s ease-in-out infinite;
+    }
+    @keyframes omnitrixTimeoutPulse {
+      0%, 100% { box-shadow: 0 0 16px rgba(239, 68, 68, 0.45); transform: scale(1); }
+      50% { box-shadow: 0 0 32px rgba(239, 68, 68, 0.8); transform: scale(1.03); }
+    }
+    .error-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: 'Chakra Petch', 'Inter', sans-serif;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #FCA5A5;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      padding: 0.25rem 0.75rem;
+      border-radius: 999px;
     }
     .error-code {
       font-family: 'Chakra Petch', 'Inter', sans-serif;
-      font-size: 4rem;
+      font-size: 4.2rem;
       line-height: 1;
       font-weight: 700;
-      color: #0E170F;
-      letter-spacing: 0.04em;
+      color: #FFFFFF;
+      text-shadow: 0 0 20px rgba(239, 68, 68, 0.5);
+      letter-spacing: 0.05em;
     }
     .error-title {
       font-family: 'Chakra Petch', 'Inter', sans-serif;
-      color: #0E170F;
+      color: #F9EFEF;
+    }
+    .error-subtext {
+      color: #C7B2B4;
+    }
+    .error-path-code {
+      color: #FCA5A5;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      padding: 0.15rem 0.45rem;
+      border-radius: 6px;
+    }
+    .btn-omnitrix-red {
+      background: linear-gradient(135deg, #EF4444, #B91C1C);
+      border: 1px solid #DC2626;
+      color: #FFFFFF;
+      font-weight: 600;
+      border-radius: 8px;
+    }
+    .btn-omnitrix-red:hover {
+      background: linear-gradient(135deg, #DC2626, #991B1B);
+      border-color: #B91C1C;
+      color: #FFFFFF;
+    }
+    .btn-omnitrix-ghost {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(239, 68, 68, 0.28);
+      color: #F3E4E5;
+      border-radius: 8px;
+    }
+    .btn-omnitrix-ghost:hover {
+      background: rgba(239, 68, 68, 0.16);
+      color: #FFFFFF;
+      border-color: rgba(239, 68, 68, 0.5);
     }
   </style>
 </head>
 <body class="error-canvas d-flex align-items-center justify-content-center p-3">
   <div class="error-card p-4 p-md-5 my-4 text-center">
-    <div class="error-dial-wrap mb-3">
-      <img src="{{ url_for('static', filename='images/omnitrix.png') }}" alt="Omnitrix" style="width: 54px; height: 54px; object-fit: contain;">
+    <div class="mb-3">
+      <div class="error-dial-wrap">
+        <!-- Cracked Albedo / Timeout Red Omnitrix Dial -->
+        <svg viewBox="0 0 100 100" width="66" height="66" aria-label="Cracked Red Omnitrix">
+          <defs>
+            <linearGradient id="redCore" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#FF5252" />
+              <stop offset="55%" stop-color="#DC2626" />
+              <stop offset="100%" stop-color="#7F1D1D" />
+            </linearGradient>
+          </defs>
+          <!-- Outer Metallic Bezel -->
+          <circle cx="50" cy="50" r="46" fill="#3F4752" stroke="#111317" stroke-width="3" />
+          <path d="M 14 23 A 42 42 0 0 1 36 10 L 40 18 A 34 34 0 0 0 21 29 Z" fill="#9CA3AF" opacity="0.55" />
+          <!-- Inner Black Core -->
+          <circle cx="50" cy="50" r="37" fill="#070709" />
+          <!-- Red Omnitrix Hourglass -->
+          <path d="M 27 25 L 73 25 L 55 50 L 73 75 L 27 75 L 45 50 Z" fill="url(#redCore)" />
+          <!-- Jagged Cracks Across Glass & Hourglass -->
+          <path d="M 22 18 L 39 36 L 34 45 L 52 54 L 61 68 L 79 81" fill="none" stroke="#09090B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 39 36 L 54 27 L 64 19" fill="none" stroke="#09090B" stroke-width="2" stroke-linecap="round" />
+          <path d="M 52 54 L 40 66 L 29 79" fill="none" stroke="#09090B" stroke-width="1.8" stroke-linecap="round" />
+          <path d="M 23 19 L 38 35" fill="none" stroke="#FCA5A5" stroke-width="0.9" opacity="0.7" />
+          <path d="M 53 55 L 61 67" fill="none" stroke="#FCA5A5" stroke-width="0.9" opacity="0.65" />
+        </svg>
+      </div>
+    </div>
+
+    <div class="mb-2">
+      <span class="error-status-pill">
+        <i data-lucide="zap-off" style="width: 13px; height: 13px;"></i>
+        <span>Omnitrix Timed Out</span>
+      </span>
     </div>
 
     <div class="error-code mb-1">404</div>
     <h5 class="fw-bold error-title mb-2">Coordinates Not Found</h5>
-    <p class="text-muted small mb-4">
-      The vault path <code class="text-dark bg-light px-2 py-1 rounded">{{ request.path }}</code> doesn't exist or may have been moved.
+    <p class="error-subtext small mb-4">
+      The vault path <code class="error-path-code">{{ request.path }}</code> doesn't exist or has lost power.
     </p>
 
     <div class="d-flex flex-wrap justify-content-center gap-2">
       {% if current_user.is_authenticated %}
-      <a href="{{ url_for('dashboard.index') }}" class="btn btn-primary px-4 py-2 d-inline-flex align-items-center gap-2 shadow-sm">
+      <a href="{{ url_for('dashboard.index') }}" class="btn btn-omnitrix-red px-4 py-2 d-inline-flex align-items-center gap-2 shadow-sm">
         <i data-lucide="layout-dashboard"></i><span>Back to Dashboard</span>
       </a>
-      <a href="{{ url_for('api_keys.index') }}" class="btn btn-light border px-3 py-2 d-inline-flex align-items-center gap-2">
+      <a href="{{ url_for('api_keys.index') }}" class="btn btn-omnitrix-ghost px-3 py-2 d-inline-flex align-items-center gap-2">
         <i data-lucide="key-round"></i><span>API Keys</span>
       </a>
       {% else %}
-      <a href="{{ url_for('auth.login') }}" class="btn btn-primary px-4 py-2 d-inline-flex align-items-center gap-2 shadow-sm">
+      <a href="{{ url_for('auth.login') }}" class="btn btn-omnitrix-red px-4 py-2 d-inline-flex align-items-center gap-2 shadow-sm">
         <i data-lucide="log-in"></i><span>Go to Sign In</span>
       </a>
       {% endif %}
-      <button type="button" onclick="history.back()" class="btn btn-light border px-3 py-2 d-inline-flex align-items-center gap-2">
+      <button type="button" onclick="history.back()" class="btn btn-omnitrix-ghost px-3 py-2 d-inline-flex align-items-center gap-2">
         <i data-lucide="arrow-left"></i><span>Go Back</span>
       </button>
     </div>
