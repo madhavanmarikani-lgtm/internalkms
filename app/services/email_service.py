@@ -1,3 +1,4 @@
+import html
 import json
 import smtplib
 import urllib.error
@@ -220,3 +221,68 @@ def send_expiry_digest_email(items, trigger_type='Expiry Alert'):
 def send_expiry_alert_email(key, alert_type, days_left):
     """Renders and sends an expiry alert email for a single key."""
     return send_expiry_digest_email([(key, alert_type, days_left)], trigger_type=alert_type)
+
+
+def send_langfuse_alert_email(data):
+    """Formats a Langfuse webhook payload into an alert email and dispatches it via send_smtp_email."""
+    event = str(data.get('event') or data.get('type') or 'Langfuse Alert').strip()
+    project_obj = data.get('project') if isinstance(data.get('project'), dict) else {}
+    project_name = str(
+        data.get('projectName')
+        or project_obj.get('name')
+        or data.get('projectId')
+        or 'Langfuse Project'
+    ).strip()
+
+    limit = data.get('limit')
+    usage = data.get('currentUsage') if data.get('currentUsage') is not None else data.get('usage')
+    alert_message = str(data.get('message') or 'A Langfuse usage or limit alert was triggered.').strip()
+
+    subject = f"[Langfuse Alert] {project_name} - {event}"
+
+    details_rows = [
+        f"<tr><td style='padding:6px 12px;font-weight:600;color:#475569;'>Project</td><td style='padding:6px 12px;'>{html.escape(project_name)}</td></tr>",
+        f"<tr><td style='padding:6px 12px;font-weight:600;color:#475569;'>Event</td><td style='padding:6px 12px;'>{html.escape(event)}</td></tr>",
+    ]
+    text_lines = [
+        f"Langfuse Alert: {project_name} - {event}",
+        f"Message: {alert_message}",
+    ]
+
+    if usage is not None:
+        details_rows.append(
+            f"<tr><td style='padding:6px 12px;font-weight:600;color:#475569;'>Current Usage</td><td style='padding:6px 12px;'>{html.escape(str(usage))}</td></tr>"
+        )
+        text_lines.append(f"Current Usage: {usage}")
+
+    if limit is not None:
+        details_rows.append(
+            f"<tr><td style='padding:6px 12px;font-weight:600;color:#475569;'>Limit</td><td style='padding:6px 12px;'>{html.escape(str(limit))}</td></tr>"
+        )
+        text_lines.append(f"Limit: {limit}")
+
+    details_rows.append(
+        f"<tr><td style='padding:6px 12px;font-weight:600;color:#475569;'>Message</td><td style='padding:6px 12px;'>{html.escape(alert_message)}</td></tr>"
+    )
+
+    html_body = (
+        "<div style='font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #E2E8F0;border-radius:10px;overflow:hidden;'>"
+        "<div style='background:#0B0F0C;color:#FFFFFF;padding:16px 20px;border-bottom:3px solid #4A943E;'>"
+        f"<h2 style='margin:0;font-size:18px;'>Langfuse Alert: {html.escape(project_name)}</h2>"
+        "</div>"
+        "<div style='padding:16px 20px;background:#FFFFFF;'>"
+        "<table style='width:100%;border-collapse:collapse;font-size:14px;'>"
+        + "".join(details_rows)
+        + "</table>"
+        "</div>"
+        "</div>"
+    )
+    text_body = "\n".join(text_lines)
+
+    return send_smtp_email(
+        subject=subject,
+        html_body=html_body,
+        text_body=text_body,
+        key_name=project_name,
+        trigger_type='Langfuse Alert',
+    )

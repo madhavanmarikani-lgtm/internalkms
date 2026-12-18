@@ -329,7 +329,7 @@ def test_change_password_and_smtp_alert(test_client, app, monkeypatch):
 def test_custom_404_page(test_client):
     res = test_client.get('/nonexistent-vault-route')
     assert res.status_code == 404
-    assert b'Coordinates Not Found' in res.data
+    assert b'Page Not Found' in res.data
     assert b'Go to Sign In' in res.data
 
     login(test_client, 'test_viewer', 'ViewerPass123')

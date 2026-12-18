@@ -49,7 +49,7 @@
     <div class="kpi-card kpi-card-olive h-100">
       <div class="d-flex align-items-center justify-content-between mb-3">
         <span class="text-muted small fw-semibold">Total API Keys</span>
-        <div class="stat-icon-box" style="background: #0B0F0C; color: #67C258; border: 1px solid #4A943E;">
+        <div class="stat-icon-box" style="background: #EFF6FF; color: #2563EB;">
           <i data-lucide="key-round"></i>
         </div>
       </div>
@@ -62,11 +62,11 @@
     <div class="kpi-card kpi-card-olive h-100">
       <div class="d-flex align-items-center justify-content-between mb-3">
         <span class="text-muted small fw-semibold">Active Keys</span>
-        <div class="stat-icon-box" style="background: rgba(74, 148, 62, 0.16); color: #2D6124; border: 1px solid rgba(74, 148, 62, 0.45);">
+        <div class="stat-icon-box" style="background: #DCFCE7; color: #16A34A;">
           <i data-lucide="check-circle-2"></i>
         </div>
       </div>
-      <div class="fs-2 fw-bold lh-1 mb-1 editorial-title" style="color: #4A943E;">{{ active_keys }}</div>
+      <div class="fs-2 fw-bold lh-1 mb-1 editorial-title" style="color: #16A34A;">{{ active_keys }}</div>
       <div class="small text-muted">Healthy &amp; operational</div>
     </div>
   </div>
@@ -207,8 +207,8 @@
       <i data-lucide="key-round" class="text-primary"></i>
       <span>Active Key Registry</span>
     </h6>
-    <div class="d-flex flex-wrap align-items-center gap-2 w-100 w-md-auto" style="max-width: 420px;">
-      <div class="input-group input-group-sm flex-grow-1" style="min-width: 160px;">
+    <div class="d-flex flex-wrap align-items-center gap-2 ms-md-auto" style="max-width: 420px;">
+      <div class="input-group input-group-sm flex-grow-1" style="min-width: 200px;">
         <span class="input-group-text bg-light border-end-0 text-muted"><i data-lucide="search" style="width: 14px; height: 14px;"></i></span>
         <input type="text" id="clientTableSearch" class="form-control border-start-0" placeholder="Search app, key, owner...">
       </div>
@@ -384,7 +384,7 @@ document.addEventListener('DOMContentLoaded', () => {
         labels: {{ provider_labels|tojson }},
         datasets: [{
           data: {{ provider_data|tojson }},
-          backgroundColor: ['#4A943E', '#06B6D4', '#F59E0B', '#8B5CF6', '#EF4444'],
+          backgroundColor: ['#2563EB', '#10B981', '#F59E0B', '#6366F1', '#EF4444'],
           borderWidth: 2,
           borderColor: '#FFFFFF'
         }]
@@ -409,7 +409,7 @@ document.addEventListener('DOMContentLoaded', () => {
         datasets: [{
           label: 'Keys',
           data: [{{ active_keys }}, {{ expiring_7d|length }}, {{ expired_keys }}, {{ revoked_keys }}],
-          backgroundColor: ['#4A943E', '#F59E0B', '#EF4444', '#64748B'],
+          backgroundColor: ['#16A34A', '#F59E0B', '#DC2626', '#64748B'],
           borderRadius: 6
         }]
       },
