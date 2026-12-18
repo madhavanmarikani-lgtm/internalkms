@@ -44,6 +44,7 @@ class Config:
     BREVO_SENDER_EMAIL = os.environ.get('BREVO_SENDER_EMAIL', os.environ.get('SMTP_FROM_EMAIL', os.environ.get('SMTP_USER', '')))
     BREVO_SENDER_NAME = os.environ.get('BREVO_SENDER_NAME', 'AI Key Manager')
     ALERT_RECIPIENT_EMAILS = os.environ.get('ALERT_RECIPIENT_EMAILS', '')
+    LANGFUSE_WEBHOOK_SECRET = os.environ.get('LANGFUSE_WEBHOOK_SECRET', '')
     APP_BASE_URL = os.environ.get('APP_BASE_URL', 'http://127.0.0.1:5001')
     DATABASE_ACCESS_PASSWORD = os.environ.get('DATABASE_ACCESS_PASSWORD', 'DbAdmin@2026')
 
@@ -64,6 +65,7 @@ class TestingConfig(Config):
     BREVO_API_KEY = ''
     BREVO_SENDER_EMAIL = ''
     ALERT_RECIPIENT_EMAILS = ''
+    LANGFUSE_WEBHOOK_SECRET = ''
 
 config_by_name = {
     'development': DevelopmentConfig,

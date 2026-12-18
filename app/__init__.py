@@ -42,6 +42,7 @@ def create_app(config_name=None):
     from app.alerts.routes import alerts_bp
     from app.audit.routes import audit_bp
     from app.admin.routes import admin_bp
+    from app.webhooks.routes import webhooks_bp
     
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
@@ -51,6 +52,7 @@ def create_app(config_name=None):
     app.register_blueprint(alerts_bp)
     app.register_blueprint(audit_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(webhooks_bp)
 
     @app.errorhandler(404)
     def page_not_found(error):
