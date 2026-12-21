@@ -306,48 +306,127 @@ def send_expiry_alert_email(key, alert_type, days_left):
     return send_expiry_digest_email([(key, alert_type, days_left)], trigger_type=alert_type)
 
 
-def send_langfuse_alert_email(data):
-    """Formats a Langfuse webhook payload into an alert email and dispatches it via send_smtp_email."""
-    from datetime import datetime, timezone
-    from zoneinfo import ZoneInfo
+def parse_langfuse_payload(data):
+    """Extract normalized alert details from both Langfuse v1 monitor-alert and flat webhook payloads."""
+    import re
+
+    payload_obj = data.get('payload') if isinstance(data.get('payload'), dict) else {}
+    msg_obj = payload_obj.get('message') if isinstance(payload_obj.get('message'), dict) else {}
 
     event = str(data.get('event') or data.get('type') or 'Langfuse Alert').strip()
+    severity = str(payload_obj.get('severity') or data.get('severity') or '').strip().upper()
+    monitor_title = str(msg_obj.get('title') or data.get('title') or '').strip()
+    raw_body = str(msg_obj.get('body') or (data.get('message') if isinstance(data.get('message'), str) else '') or '').strip()
+    clean_body = re.sub(r'[`*]', '', raw_body).strip()
+    permalink = str(payload_obj.get('permalink') or data.get('permalink') or '').strip()
+
     project_obj = data.get('project') if isinstance(data.get('project'), dict) else {}
     project_name = str(
         data.get('projectName')
         or project_obj.get('name')
+        or payload_obj.get('projectId')
         or data.get('projectId')
         or 'Langfuse Project'
     ).strip()
 
-    limit = data.get('limit')
     usage = data.get('currentUsage') if data.get('currentUsage') is not None else data.get('usage')
-    alert_message = str(data.get('message') or 'A Langfuse usage or limit alert was triggered.').strip()
+    limit = data.get('limit')
+
+    if usage is None and clean_body:
+        m_usage = re.search(r'=\s*(\$?[0-9.,]+)', clean_body)
+        if m_usage:
+            usage = m_usage.group(1)
+    if limit is None and clean_body:
+        m_limit = re.search(r'threshold of\s*(\$?[0-9.,]+)', clean_body, re.IGNORECASE)
+        if m_limit:
+            limit = m_limit.group(1)
+
+    if not clean_body:
+        if severity == 'ALERT':
+            clean_body = f"Daily limit reached for {project_name}. Please review usage or rotate/adjust limits."
+        elif severity == 'WARNING':
+            clean_body = f"{project_name} is approaching its configured Langfuse limit."
+        else:
+            clean_body = 'A Langfuse usage or limit alert was triggered.'
+
+    return {
+        'event': event,
+        'severity': severity or ('ALERT' if 'limit' in event.lower() or 'alert' in event.lower() else 'INFO'),
+        'monitor_title': monitor_title,
+        'project_name': project_name,
+        'usage': usage,
+        'limit': limit,
+        'alert_message': clean_body,
+        'permalink': permalink,
+    }
+
+
+def send_langfuse_alert_email(data):
+    """Formats a Langfuse webhook payload into a detailed alert email and dispatches it via send_smtp_email."""
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+
+    parsed = parse_langfuse_payload(data)
+    project_name = parsed['project_name']
+    event = parsed['event']
+    severity = parsed['severity']
+    monitor_title = parsed['monitor_title']
+    usage = parsed['usage']
+    limit = parsed['limit']
+    alert_message = parsed['alert_message']
+    permalink = parsed['permalink']
+
     triggered_at = datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).strftime('%Y-%m-%d %H:%M IST')
     app_base_url = current_app.config.get('APP_BASE_URL', 'http://127.0.0.1:5001').rstrip('/')
 
-    subject = f"[Langfuse Alert] {project_name} - {event}"
+    event_suffix = f" ({event})" if event and event != 'monitor-alert' else ""
+    if severity == 'ALERT':
+        headline = f"Daily / Usage Limit Reached for {project_name}"
+        subject = f"[Langfuse ALERT] Limit reached for {project_name}{event_suffix}"
+    elif severity == 'WARNING':
+        headline = f"Approaching Configured Limit for {project_name}"
+        subject = f"[Langfuse WARNING] {project_name} approaching limit{event_suffix}"
+    elif severity == 'OK':
+        headline = f"Resolved: {project_name} is back within limit"
+        subject = f"[Langfuse OK] {project_name} back within limit{event_suffix}"
+    else:
+        headline = f"{project_name} — {event}"
+        subject = f"[Langfuse Alert] {project_name} - {event}"
 
     html_body = render_template(
         'emails/langfuse_alert.html',
         project_name=project_name,
         event=event,
+        severity=severity,
+        monitor_title=monitor_title,
+        headline=headline,
         usage=usage,
         limit=limit,
         alert_message=alert_message,
+        permalink=permalink,
         triggered_at=triggered_at,
         app_base_url=app_base_url,
     )
 
     text_lines = [
-        f"Langfuse Alert: {project_name} - {event}",
-        f"Message: {alert_message}",
-        f"Triggered At: {triggered_at}",
+        subject,
+        headline,
+        f"Project / App: {project_name}",
+        f"Severity: {severity}",
+        f"Event: {event}",
     ]
+    if monitor_title:
+        text_lines.append(f"Monitor: {monitor_title}")
     if usage is not None:
         text_lines.append(f"Current Usage: {usage}")
     if limit is not None:
-        text_lines.append(f"Limit: {limit}")
+        text_lines.append(f"Configured Limit: {limit}")
+    text_lines.extend([
+        f"Triggered At: {triggered_at}",
+        f"Details: {alert_message}",
+    ])
+    if permalink:
+        text_lines.append(f"Langfuse Link: {permalink}")
     text_body = "\n".join(text_lines)
 
     return send_smtp_email(

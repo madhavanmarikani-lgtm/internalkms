@@ -4,7 +4,7 @@ import json
 from flask import Blueprint, current_app, jsonify, request
 from app.extensions import csrf, db
 from app.models import APIKeyMetadata, Application, LangfuseAlertLog
-from app.services.email_service import send_langfuse_alert_email
+from app.services.email_service import parse_langfuse_payload, send_langfuse_alert_email
 
 webhooks_bp = Blueprint('webhooks', __name__, url_prefix='/webhooks')
 
@@ -135,9 +135,10 @@ def _handle_langfuse_webhook(target_app=None, target_key=None):
         data = dict(data)
         data['projectName'] = matched_app.name
 
-    usage = data.get('currentUsage') if data.get('currentUsage') is not None else data.get('usage')
-    limit = data.get('limit')
-    alert_message = str(data.get('message') or 'A Langfuse usage or limit alert was triggered.').strip()
+    parsed = parse_langfuse_payload(data)
+    usage = parsed['usage']
+    limit = parsed['limit']
+    alert_message = parsed['alert_message']
 
     success, message = send_langfuse_alert_email(data)
 
@@ -145,10 +146,10 @@ def _handle_langfuse_webhook(target_app=None, target_key=None):
         application_id=matched_app.id if matched_app else None,
         key_id=matched_key.id if matched_key else None,
         project_name=project_name,
-        event=event,
+        event=f"{event} ({parsed['severity']})" if parsed['severity'] else event,
         current_usage=str(usage) if usage is not None else None,
         limit_value=str(limit) if limit is not None else None,
-        message=alert_message,
+        message=f"{parsed['monitor_title']} — {alert_message}" if parsed['monitor_title'] else alert_message,
         raw_payload=json.dumps(data, indent=2, default=str),
         email_status='Sent' if success else 'Failed',
         email_error=None if success else message,

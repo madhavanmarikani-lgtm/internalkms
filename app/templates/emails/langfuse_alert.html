@@ -56,9 +56,9 @@
                   </td>
                   <td valign="middle" style="padding:14px 18px;">
                     <div style="font-size:17px; font-weight:700; color:#991B1B; line-height:1.25;">
-                      {{ project_name }} &mdash; {{ event }}
+                      {{ headline or (project_name ~ ' — ' ~ event) }}
                     </div>
-                    <div style="font-size:13px; color:#7F1D1D; margin-top:4px;">
+                    <div style="font-size:13px; color:#7F1D1D; margin-top:6px; white-space:pre-line;">
                       {{ alert_message }}
                     </div>
                   </td>
@@ -84,9 +84,27 @@
                   <td style="padding:10px 14px; font-size:13px; font-weight:700; color:#0F172A; border-bottom:1px solid #F1F5F9;">{{ project_name }}</td>
                 </tr>
                 <tr>
+                  <td style="padding:10px 14px; font-size:13px; font-weight:600; color:#475569; border-bottom:1px solid #F1F5F9;">Severity / Status</td>
+                  <td style="padding:10px 14px; font-size:13px; border-bottom:1px solid #F1F5F9;">
+                    {% if severity == 'OK' %}
+                    <span style="display:inline-block; background-color:#DCFCE7; color:#15803D; border:1px solid #BBF7D0; border-radius:6px; padding:2px 8px; font-size:12px; font-weight:700;">OK (Resolved)</span>
+                    {% elif severity == 'WARNING' %}
+                    <span style="display:inline-block; background-color:#FEF3C7; color:#B45309; border:1px solid #FDE68A; border-radius:6px; padding:2px 8px; font-size:12px; font-weight:700;">WARNING</span>
+                    {% else %}
+                    <span style="display:inline-block; background-color:#FEF2F2; color:#B91C1C; border:1px solid #FECACA; border-radius:6px; padding:2px 8px; font-size:12px; font-weight:700;">{{ severity or 'ALERT' }}</span>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% if monitor_title %}
+                <tr>
+                  <td style="padding:10px 14px; font-size:13px; font-weight:600; color:#475569; border-bottom:1px solid #F1F5F9;">Monitor Rule</td>
+                  <td style="padding:10px 14px; font-size:13px; font-weight:600; color:#0F172A; border-bottom:1px solid #F1F5F9;">{{ monitor_title }}</td>
+                </tr>
+                {% endif %}
+                <tr>
                   <td style="padding:10px 14px; font-size:13px; font-weight:600; color:#475569; border-bottom:1px solid #F1F5F9;">Event Type</td>
                   <td style="padding:10px 14px; font-size:13px; border-bottom:1px solid #F1F5F9;">
-                    <span style="display:inline-block; background-color:#FEF2F2; color:#B91C1C; border:1px solid #FECACA; border-radius:6px; padding:2px 8px; font-size:12px; font-weight:600;">
+                    <span style="display:inline-block; background-color:#F1F5F9; color:#334155; border:1px solid #CBD5E1; border-radius:6px; padding:2px 8px; font-size:12px; font-weight:600;">
                       {{ event }}
                     </span>
                   </td>
@@ -109,7 +127,7 @@
                 </tr>
                 <tr>
                   <td style="padding:10px 14px; font-size:13px; font-weight:600; color:#475569;">Details</td>
-                  <td style="padding:10px 14px; font-size:13px; color:#1E293B;">{{ alert_message }}</td>
+                  <td style="padding:10px 14px; font-size:13px; color:#1E293B; white-space:pre-line;">{{ alert_message }}</td>
                 </tr>
               </table>
             </td>
@@ -118,9 +136,14 @@
           <!-- CTA Button -->
           <tr>
             <td align="center" style="padding:0 28px 26px;">
-              <a href="{{ app_base_url }}/dashboard" style="display:inline-block; background-color:#2563EB; color:#FFFFFF; text-decoration:none; font-size:13px; font-weight:600; padding:10px 22px; border-radius:8px;">
+              <a href="{{ app_base_url }}/langfuse" style="display:inline-block; background-color:#2563EB; color:#FFFFFF; text-decoration:none; font-size:13px; font-weight:600; padding:10px 20px; border-radius:8px; margin:0 6px;">
                 Open AI Key Manager
               </a>
+              {% if permalink %}
+              <a href="{{ permalink }}" style="display:inline-block; background-color:#0F172A; color:#FFFFFF; text-decoration:none; font-size:13px; font-weight:600; padding:10px 20px; border-radius:8px; margin:0 6px;">
+                View in Langfuse
+              </a>
+              {% endif %}
             </td>
           </tr>
 
