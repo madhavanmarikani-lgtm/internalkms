@@ -27,7 +27,13 @@ def index():
     active_keys = keys_query.order_by(APIKeyMetadata.name.asc()).all()
 
     global_secret_set = bool(current_app.config.get('LANGFUSE_WEBHOOK_SECRET'))
-    base_url = current_app.config.get('APP_BASE_URL', request.host_url.rstrip('/')).rstrip('/')
+    configured_base = (current_app.config.get('APP_BASE_URL') or '').strip().rstrip('/')
+    if configured_base and '127.0.0.1' not in configured_base and 'localhost' not in configured_base:
+        base_url = configured_base
+    else:
+        proto = request.headers.get('X-Forwarded-Proto', request.scheme).split(',')[0].strip()
+        host = request.headers.get('X-Forwarded-Host', request.host).split(',')[0].strip()
+        base_url = f"{proto}://{host}".rstrip('/')
 
     now = datetime.now(timezone.utc)
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
