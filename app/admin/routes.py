@@ -158,7 +158,11 @@ def settings():
         flash('System settings updated successfully.', 'success')
         return redirect(url_for('admin.settings'))
         
+    from app.models import AIModel, AIProvider
+    from app.services.catalog_service import ensure_default_catalog
     from app.services.email_service import is_smtp_configured, get_alert_recipients
+    ensure_default_catalog()
+    catalog_providers = AIProvider.query.order_by(AIProvider.id.asc()).all()
     env_recipients = current_app.config.get('ALERT_RECIPIENT_EMAILS', '')
     db_recipients = SystemSetting.get_value('alert_recipient_emails', '').strip()
     active_recipients = db_recipients if db_recipients else env_recipients
@@ -176,8 +180,81 @@ def settings():
         smtp_configured=is_smtp_configured(),
         smtp_host=current_app.config.get('SMTP_HOST', ''),
         smtp_port=current_app.config.get('SMTP_PORT', 587),
-        smtp_recipients=active_recipients
+        smtp_recipients=active_recipients,
+        catalog_providers=catalog_providers,
     )
+
+
+@admin_bp.route('/settings/providers/add', methods=['POST'])
+@login_required
+@admin_required
+def add_provider():
+    from app.models import AIProvider
+    name = request.form.get('provider_name', '').strip()
+    if not name:
+        flash('Provider name is required.', 'danger')
+        return redirect(url_for('admin.settings'))
+    existing = AIProvider.query.filter(AIProvider.name.ilike(name)).first()
+    if existing:
+        flash(f"Provider '{existing.name}' already exists.", 'warning')
+        return redirect(url_for('admin.settings'))
+    p = AIProvider(name=name, is_active=True)
+    db.session.add(p)
+    db.session.commit()
+    log_audit('PROVIDER_ADDED', 'AIProvider', p.id, f"Added AI provider '{name}'", current_user)
+    flash(f"Provider '{name}' added.", 'success')
+    return redirect(url_for('admin.settings'))
+
+
+@admin_bp.route('/settings/providers/<int:provider_id>/delete', methods=['POST'])
+@login_required
+@admin_required
+def delete_provider(provider_id):
+    from app.models import AIProvider
+    p = db.get_or_404(AIProvider, provider_id)
+    name = p.name
+    db.session.delete(p)
+    db.session.commit()
+    log_audit('PROVIDER_DELETED', 'AIProvider', provider_id, f"Deleted AI provider '{name}'", current_user)
+    flash(f"Provider '{name}' deleted.", 'info')
+    return redirect(url_for('admin.settings'))
+
+
+@admin_bp.route('/settings/models/add', methods=['POST'])
+@login_required
+@admin_required
+def add_model():
+    from app.models import AIModel, AIProvider
+    provider_id = request.form.get('provider_id', '').strip()
+    model_name = request.form.get('model_name', '').strip()
+    if not provider_id.isdigit() or not model_name:
+        flash('Provider and model name are required.', 'danger')
+        return redirect(url_for('admin.settings'))
+    provider = db.get_or_404(AIProvider, int(provider_id))
+    existing = AIModel.query.filter_by(provider_id=provider.id).filter(AIModel.name.ilike(model_name)).first()
+    if existing:
+        flash(f"Model '{existing.name}' already exists under {provider.name}.", 'warning')
+        return redirect(url_for('admin.settings'))
+    m = AIModel(provider_id=provider.id, name=model_name, is_active=True)
+    db.session.add(m)
+    db.session.commit()
+    log_audit('MODEL_ADDED', 'AIModel', m.id, f"Added model '{model_name}' under '{provider.name}'", current_user)
+    flash(f"Model '{model_name}' added under {provider.name}.", 'success')
+    return redirect(url_for('admin.settings'))
+
+
+@admin_bp.route('/settings/models/<int:model_id>/delete', methods=['POST'])
+@login_required
+@admin_required
+def delete_model(model_id):
+    from app.models import AIModel
+    m = db.get_or_404(AIModel, model_id)
+    name = m.name
+    db.session.delete(m)
+    db.session.commit()
+    log_audit('MODEL_DELETED', 'AIModel', model_id, f"Deleted model '{name}'", current_user)
+    flash(f"Model '{name}' removed.", 'info')
+    return redirect(url_for('admin.settings'))
 
 
 @admin_bp.route('/settings/test-email', methods=['POST'])

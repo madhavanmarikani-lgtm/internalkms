@@ -140,6 +140,21 @@ def _handle_langfuse_webhook(target_app=None, target_key=None):
     limit = parsed['limit']
     alert_message = parsed['alert_message']
 
+    if matched_key:
+        from datetime import datetime, timezone
+        matched_key.langfuse_last_severity = parsed['severity']
+        matched_key.langfuse_last_synced_at = datetime.now(timezone.utc)
+        if usage is not None:
+            try:
+                matched_key.langfuse_last_spend = float(str(usage).replace('$', '').replace(',', '').strip())
+            except ValueError:
+                pass
+        if limit is not None and matched_key.langfuse_alert_limit is None:
+            try:
+                matched_key.langfuse_alert_limit = float(str(limit).replace('$', '').replace(',', '').strip())
+            except ValueError:
+                pass
+
     success, message = send_langfuse_alert_email(data)
 
     alert_log = LangfuseAlertLog(

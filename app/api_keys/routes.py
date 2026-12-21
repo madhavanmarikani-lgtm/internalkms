@@ -5,13 +5,10 @@ from app.extensions import db
 from app.models import APIKeyMetadata, Application, KeyRotationLog, ExpiryAlert
 from app.auth.decorators import admin_required
 from app.services.audit_service import log_audit
+from app.services.catalog_service import get_active_providers, get_provider_models_map
 from app.services.crypto_service import encrypt_value
 
 api_keys_bp = Blueprint('api_keys', __name__, url_prefix='/api-keys')
-
-AVAILABLE_PROVIDERS = [
-    'OpenAI', 'Google', 'Claude', 'Kling', 'Seedance'
-]
 
 ENVIRONMENTS = ['Production', 'UAT']
 
@@ -68,7 +65,7 @@ def index():
         'api_keys/index.html',
         keys=keys,
         applications=applications,
-        providers=AVAILABLE_PROVIDERS,
+        providers=get_active_providers(),
         environments=ENVIRONMENTS,
         current_provider=provider_filter,
         current_env=env_filter,
@@ -83,6 +80,8 @@ def index():
 @admin_required
 def create():
     applications = Application.query.order_by(Application.name.asc()).all()
+    providers = get_active_providers()
+    provider_models_map = get_provider_models_map()
     now = datetime.now(timezone.utc)
     default_expiry_date = (now + timedelta(days=30)).strftime('%Y-%m-%d')
     
@@ -106,7 +105,8 @@ def create():
                 'api_keys/form.html',
                 action='Create',
                 applications=applications,
-                providers=AVAILABLE_PROVIDERS,
+                providers=providers,
+                provider_models_map=provider_models_map,
                 environments=ENVIRONMENTS,
                 default_expiry_date=default_expiry_date,
                 key=None
@@ -170,7 +170,8 @@ def create():
         'api_keys/form.html',
         action='Create',
         applications=applications,
-        providers=AVAILABLE_PROVIDERS,
+        providers=providers,
+        provider_models_map=provider_models_map,
         environments=ENVIRONMENTS,
         default_expiry_date=default_expiry_date,
         key=None
@@ -192,6 +193,8 @@ def detail(key_id):
 def edit(key_id):
     key = APIKeyMetadata.query.get_or_404(key_id)
     applications = Application.query.order_by(Application.name.asc()).all()
+    providers = get_active_providers()
+    provider_models_map = get_provider_models_map()
     default_expiry_date = key.expires_at.strftime('%Y-%m-%d') if key.expires_at else ''
     
     if request.method == 'POST':
@@ -233,7 +236,8 @@ def edit(key_id):
         'api_keys/form.html',
         action='Edit',
         applications=applications,
-        providers=AVAILABLE_PROVIDERS,
+        providers=providers,
+        provider_models_map=provider_models_map,
         environments=ENVIRONMENTS,
         default_expiry_date=default_expiry_date,
         key=key

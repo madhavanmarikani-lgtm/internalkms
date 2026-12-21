@@ -86,6 +86,89 @@
             </button>
           </form>
         </div>
+
+        <!-- 5. AI Providers & Models Catalog -->
+        <div class="mt-4 pt-4 border-top" id="providersCatalog">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h6 class="fw-bold text-primary mb-0">5. AI Providers &amp; Models Catalog</h6>
+              <div class="small text-muted">Add new AI providers or models — available immediately in Add / Edit API Key forms.</div>
+            </div>
+            <span class="badge bg-light text-dark border">{{ catalog_providers|length }} Providers</span>
+          </div>
+
+          <div class="row g-3 mb-4">
+            <div class="col-md-5">
+              <form method="POST" action="{{ url_for('admin.add_provider') }}" class="p-3 bg-light rounded border h-100">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="form-label small fw-semibold">Add New Provider</label>
+                <div class="input-group input-group-sm">
+                  <input type="text" class="form-control" name="provider_name" placeholder="e.g. Groq, Mistral, DeepSeek" required>
+                  <button type="submit" class="btn btn-primary">Add Provider</button>
+                </div>
+              </form>
+            </div>
+            <div class="col-md-7">
+              <form method="POST" action="{{ url_for('admin.add_model') }}" class="p-3 bg-light rounded border h-100">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="form-label small fw-semibold">Add Model to Provider</label>
+                <div class="row g-2">
+                  <div class="col-sm-5">
+                    <select class="form-select form-select-sm" name="provider_id" required>
+                      {% for p in catalog_providers %}
+                      <option value="{{ p.id }}">{{ p.name }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="col-sm-7">
+                    <div class="input-group input-group-sm">
+                      <input type="text" class="form-control font-monospace" name="model_name" placeholder="e.g. llama-3.3-70b" required>
+                      <button type="submit" class="btn btn-primary">Add Model</button>
+                    </div>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="accordion" id="providerModelsAccordion">
+            {% for p in catalog_providers %}
+            <div class="accordion-item">
+              <h2 class="accordion-header" id="headingProv{{ p.id }}">
+                <button class="accordion-button collapsed py-2 small fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#collapseProv{{ p.id }}">
+                  <span>{{ p.name }}</span>
+                  <span class="badge bg-secondary-subtle text-secondary ms-2">{{ p.models|length }} models</span>
+                </button>
+              </h2>
+              <div id="collapseProv{{ p.id }}" class="accordion-collapse collapse" data-bs-parent="#providerModelsAccordion">
+                <div class="accordion-body py-2">
+                  <div class="d-flex flex-wrap gap-2 mb-2">
+                    {% for m in p.models %}
+                    <form method="POST" action="{{ url_for('admin.delete_model', model_id=m.id) }}" class="d-inline">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <span class="badge bg-light text-dark border d-inline-flex align-items-center gap-1 py-1 px-2">
+                        <span class="font-monospace">{{ m.name }}</span>
+                        <button type="submit" class="btn-close" style="font-size:0.55rem;" title="Remove model" onclick="return confirm('Remove model {{ m.name }}?')"></button>
+                      </span>
+                    </form>
+                    {% else %}
+                    <span class="small text-muted">No models configured for {{ p.name }}.</span>
+                    {% endfor %}
+                  </div>
+                  <div class="text-end border-top pt-2">
+                    <form method="POST" action="{{ url_for('admin.delete_provider', provider_id=p.id) }}" class="d-inline">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2" style="font-size:0.75rem;" onclick="return confirm('Delete provider {{ p.name }} and all its models?')">
+                        Delete Provider
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
       </div>
     </div>
   </div>

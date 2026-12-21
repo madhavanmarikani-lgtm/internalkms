@@ -234,3 +234,138 @@ def test_per_app_webhook_and_langfuse_dashboard(webhook_app, client):
     with webhook_app.app_context():
         updated = db.session.get(LangfuseAlertLog, alert_id)
         assert updated.is_acknowledged is True
+
+
+def test_langfuse_monitor_config_sync_and_nested_alert_payload(webhook_app, client):
+    from app.models import APIKeyMetadata, Application, User
+
+    with webhook_app.app_context():
+        app_obj = Application(name='Tara', environment='UAT', owner_team='AI')
+        db.session.add(app_obj)
+        db.session.flush()
+        key_obj = APIKeyMetadata(
+            name='Tara_UAT',
+            provider='OpenAI',
+            environment='UAT',
+            application_id=app_obj.id,
+            owner_name='Madhavan',
+            status='Active',
+        )
+        db.session.add(key_obj)
+        user = User(username='lf_admin2', email='lf2@example.com', role='Admin', is_active_account=True)
+        user.set_password('AdminPass123')
+        db.session.add(user)
+        db.session.commit()
+        key_id = key_obj.id
+
+    login_page = client.get('/login')
+    client.post(
+        '/login',
+        data={'csrf_token': _extract_csrf(login_page.data), 'username': 'lf_admin2', 'password': 'AdminPass123'},
+        follow_redirects=True,
+    )
+    lf_page = client.get('/langfuse')
+    csrf_tok = _extract_csrf(lf_page.data)
+
+    # Save monitor limits + API keys
+    mon_res = client.post(
+        f'/langfuse/keys/{key_id}/monitor',
+        data={
+            'csrf_token': csrf_tok,
+            'langfuse_warning_limit': '1.0',
+            'langfuse_alert_limit': '2.0',
+            'langfuse_window': '1d',
+            'langfuse_public_key': 'pk-lf-test',
+            'langfuse_secret_key': 'sk-lf-test',
+            'langfuse_host': 'https://cloud.langfuse.com',
+        },
+        follow_redirects=True,
+    )
+    assert mon_res.status_code == 200
+    assert b'$2.00' in mon_res.data
+    assert b'Daily (1d)' in mon_res.data
+
+    # Sync live spend using mocked Langfuse Metrics API
+    with patch('app.langfuse.routes.fetch_langfuse_spend', return_value=(True, {'total_cost': 1.25, 'window': '1d'})):
+        sync_res = client.post(
+            f'/langfuse/keys/{key_id}/sync',
+            data={'csrf_token': _extract_csrf(mon_res.data)},
+            follow_redirects=True,
+        )
+    assert sync_res.status_code == 200
+    assert b'$1.2500' in sync_res.data
+    assert b'WARNING' in sync_res.data
+
+    # Send real Langfuse v1 monitor-alert nested payload
+    nested_payload = json.dumps({
+        'type': 'monitor-alert',
+        'payload': {
+            'severity': 'ALERT',
+            'permalink': 'https://cloud.langfuse.com/project/p1/alerts/m1',
+            'message': {
+                'title': '[ALERT] Daily LLM Spending Limit - $2',
+                'body': '`sum(observations.totalCost) = $2.15` over the last **1d**\nExceeded threshold of `$2`',
+            },
+        },
+    }).encode('utf-8')
+    sig = _sign_timestamped(nested_payload, webhook_app.config['LANGFUSE_WEBHOOK_SECRET'])
+    with patch('app.services.email_service.send_smtp_email', return_value=(True, 'Email sent')) as mock_send:
+        wh_res = client.post(
+            f'/webhooks/langfuse/key/{key_id}',
+            data=nested_payload,
+            headers={'x-langfuse-signature': sig},
+            content_type='application/json',
+        )
+    assert wh_res.status_code == 200
+    assert 'Limit reached for Tara_UAT' in mock_send.call_args.kwargs['subject']
+    assert '$2.15' in mock_send.call_args.kwargs['html_body']
+
+
+def test_admin_provider_and_model_management(webhook_app, client):
+    from app.models import User
+
+    with webhook_app.app_context():
+        user = User(username='cat_admin', email='cat@example.com', role='Admin', is_active_account=True)
+        user.set_password('AdminPass123')
+        db.session.add(user)
+        db.session.commit()
+
+    login_page = client.get('/login')
+    client.post(
+        '/login',
+        data={'csrf_token': _extract_csrf(login_page.data), 'username': 'cat_admin', 'password': 'AdminPass123'},
+        follow_redirects=True,
+    )
+    settings_page = client.get('/admin/settings')
+    assert settings_page.status_code == 200
+
+    add_p = client.post(
+        '/admin/settings/providers/add',
+        data={'csrf_token': _extract_csrf(settings_page.data), 'provider_name': 'Groq'},
+        follow_redirects=True,
+    )
+    assert add_p.status_code == 200
+    assert b'Groq' in add_p.data
+
+    with webhook_app.app_context():
+        from app.models import AIProvider
+        groq = AIProvider.query.filter_by(name='Groq').first()
+        assert groq is not None
+        groq_id = groq.id
+
+    add_m = client.post(
+        '/admin/settings/models/add',
+        data={
+            'csrf_token': _extract_csrf(add_p.data),
+            'provider_id': str(groq_id),
+            'model_name': 'llama-3.3-70b-versatile',
+        },
+        follow_redirects=True,
+    )
+    assert add_m.status_code == 200
+    assert b'llama-3.3-70b-versatile' in add_m.data
+
+    form_res = client.get('/api-keys/new')
+    assert form_res.status_code == 200
+    assert b'Groq' in form_res.data
+    assert b'llama-3.3-70b-versatile' in form_res.data

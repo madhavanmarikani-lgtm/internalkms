@@ -15,10 +15,37 @@ def ensure_schema_columns():
         if 'langfuse_webhook_secret' not in cols:
             db.session.execute(text('ALTER TABLE applications ADD COLUMN langfuse_webhook_secret TEXT'))
             db.session.commit()
+        if 'langfuse_public_key' not in cols:
+            db.session.execute(text('ALTER TABLE applications ADD COLUMN langfuse_public_key TEXT'))
+            db.session.commit()
+        if 'langfuse_secret_key' not in cols:
+            db.session.execute(text('ALTER TABLE applications ADD COLUMN langfuse_secret_key TEXT'))
+            db.session.commit()
+        if 'langfuse_host' not in cols:
+            db.session.execute(text('ALTER TABLE applications ADD COLUMN langfuse_host VARCHAR(255)'))
+            db.session.commit()
     if inspector.has_table('api_key_metadata'):
         key_cols = {c['name'] for c in inspector.get_columns('api_key_metadata')}
         if 'langfuse_webhook_secret' not in key_cols:
             db.session.execute(text('ALTER TABLE api_key_metadata ADD COLUMN langfuse_webhook_secret TEXT'))
+            db.session.commit()
+        if 'langfuse_warning_limit' not in key_cols:
+            db.session.execute(text('ALTER TABLE api_key_metadata ADD COLUMN langfuse_warning_limit FLOAT'))
+            db.session.commit()
+        if 'langfuse_alert_limit' not in key_cols:
+            db.session.execute(text('ALTER TABLE api_key_metadata ADD COLUMN langfuse_alert_limit FLOAT'))
+            db.session.commit()
+        if 'langfuse_window' not in key_cols:
+            db.session.execute(text('ALTER TABLE api_key_metadata ADD COLUMN langfuse_window VARCHAR(30)'))
+            db.session.commit()
+        if 'langfuse_last_severity' not in key_cols:
+            db.session.execute(text('ALTER TABLE api_key_metadata ADD COLUMN langfuse_last_severity VARCHAR(20)'))
+            db.session.commit()
+        if 'langfuse_last_spend' not in key_cols:
+            db.session.execute(text('ALTER TABLE api_key_metadata ADD COLUMN langfuse_last_spend FLOAT'))
+            db.session.commit()
+        if 'langfuse_last_synced_at' not in key_cols:
+            db.session.execute(text('ALTER TABLE api_key_metadata ADD COLUMN langfuse_last_synced_at TIMESTAMP'))
             db.session.commit()
     if inspector.has_table('langfuse_alert_logs'):
         lf_cols = {c['name'] for c in inspector.get_columns('langfuse_alert_logs')}
@@ -87,6 +114,8 @@ def create_app(config_name=None):
                 if not User.query.first():
                     from seed import ensure_default_users
                     ensure_default_users()
+                from app.services.catalog_service import ensure_default_catalog
+                ensure_default_catalog()
             except Exception as exc:
                 app.logger.warning(f"Startup DB initialization note: {exc}")
     

@@ -6,6 +6,7 @@ from app.extensions import db
 from app.models import APIKeyMetadata, Application, LangfuseAlertLog
 from app.services.audit_service import log_audit
 from app.services.crypto_service import encrypt_value
+from app.services.langfuse_metrics_service import WINDOW_LABELS, fetch_langfuse_spend
 
 langfuse_bp = Blueprint('langfuse', __name__, url_prefix='/langfuse')
 
@@ -56,11 +57,14 @@ def index():
         key_unack = k.langfuse_alerts.filter_by(is_acknowledged=False).count()
         has_custom = bool(k.langfuse_webhook_secret)
         has_app_secret = bool(k.application and k.application.langfuse_webhook_secret)
+        has_api_creds = bool(k.application and k.application.langfuse_public_key and k.application.langfuse_secret_key)
         key_cards.append({
             'key': k,
             'webhook_url': f"{base_url}/webhooks/langfuse/key/{k.id}",
             'has_custom_secret': has_custom,
             'has_any_secret': bool(has_custom or has_app_secret or global_secret_set),
+            'has_api_creds': has_api_creds,
+            'window_label': WINDOW_LABELS.get(k.langfuse_window or '1d', 'Daily (1d)'),
             'latest_alert': latest_alert,
             'unack_count': key_unack,
         })
@@ -90,6 +94,7 @@ def index():
         configured_keys=configured_keys,
         total_keys=len(active_keys),
         global_secret_set=global_secret_set,
+        window_labels=WINDOW_LABELS,
         generic_webhook_url=f"{base_url}/webhooks/langfuse",
         current_app_filter=app_filter,
         current_env=env_filter,
@@ -119,6 +124,83 @@ def update_key_secret(key_id):
         f"Langfuse webhook secret {'saved' if secret else 'cleared'} for '{key_obj.name}' ({key_obj.environment}).",
         'success' if secret else 'info',
     )
+    return redirect(url_for('langfuse.index'))
+
+
+@langfuse_bp.route('/keys/<int:key_id>/monitor', methods=['POST'])
+@login_required
+@admin_required
+def update_key_monitor(key_id):
+    key_obj = db.get_or_404(APIKeyMetadata, key_id)
+
+    def _parse_float(raw):
+        val = (raw or '').strip()
+        if not val:
+            return None
+        try:
+            return float(val)
+        except ValueError:
+            return None
+
+    key_obj.langfuse_warning_limit = _parse_float(request.form.get('langfuse_warning_limit'))
+    key_obj.langfuse_alert_limit = _parse_float(request.form.get('langfuse_alert_limit'))
+    window = request.form.get('langfuse_window', '1d').strip()
+    key_obj.langfuse_window = window if window in WINDOW_LABELS else '1d'
+
+    if key_obj.application:
+        pk = request.form.get('langfuse_public_key', '').strip()
+        sk = request.form.get('langfuse_secret_key', '').strip()
+        host = request.form.get('langfuse_host', '').strip()
+        if pk:
+            key_obj.application.langfuse_public_key = encrypt_value(pk)
+        if sk:
+            key_obj.application.langfuse_secret_key = encrypt_value(sk)
+        if host:
+            key_obj.application.langfuse_host = host
+
+    db.session.commit()
+    log_audit(
+        action='LANGFUSE_MONITOR_UPDATED',
+        resource_type='APIKey',
+        resource_id=key_obj.id,
+        details=f"Updated Langfuse monitor limits for '{key_obj.name}' ({key_obj.environment}): warn={key_obj.langfuse_warning_limit}, alert={key_obj.langfuse_alert_limit}, window={key_obj.langfuse_window}",
+        user=current_user,
+    )
+    flash(f"Langfuse monitor policy saved for '{key_obj.name}' ({key_obj.environment}).", 'success')
+    return redirect(url_for('langfuse.index'))
+
+
+@langfuse_bp.route('/keys/<int:key_id>/sync', methods=['POST'])
+@login_required
+def sync_key_spend(key_id):
+    key_obj = db.get_or_404(APIKeyMetadata, key_id)
+    app_obj = key_obj.application
+    if not app_obj or not app_obj.langfuse_public_key or not app_obj.langfuse_secret_key:
+        flash(f"Configure Langfuse Public & Secret API keys for '{key_obj.name}' first under Monitor Config.", 'warning')
+        return redirect(url_for('langfuse.index'))
+
+    ok, result = fetch_langfuse_spend(
+        public_key=app_obj.decrypted_langfuse_public_key,
+        secret_key=app_obj.decrypted_langfuse_secret_key,
+        host=app_obj.langfuse_host or 'https://cloud.langfuse.com',
+        window=key_obj.langfuse_window or '1d',
+    )
+    if not ok:
+        flash(f"Sync failed for '{key_obj.name}': {result}", 'danger')
+        return redirect(url_for('langfuse.index'))
+
+    spend = result['total_cost']
+    key_obj.langfuse_last_spend = spend
+    key_obj.langfuse_last_synced_at = datetime.now(timezone.utc)
+    if key_obj.langfuse_alert_limit is not None and spend >= key_obj.langfuse_alert_limit:
+        key_obj.langfuse_last_severity = 'ALERT'
+    elif key_obj.langfuse_warning_limit is not None and spend >= key_obj.langfuse_warning_limit:
+        key_obj.langfuse_last_severity = 'WARNING'
+    else:
+        key_obj.langfuse_last_severity = 'OK'
+
+    db.session.commit()
+    flash(f"Synced '{key_obj.name}': ${spend:.4f} ({WINDOW_LABELS.get(key_obj.langfuse_window or '1d', '1d')}) — {key_obj.langfuse_last_severity}.", 'success')
     return redirect(url_for('langfuse.index'))
 
 
