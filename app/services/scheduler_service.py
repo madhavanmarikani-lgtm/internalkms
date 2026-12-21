@@ -1,9 +1,20 @@
+import atexit
 import os
 from zoneinfo import ZoneInfo
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 _scheduler = None
+_shutdown_registered = False
+
+
+def _shutdown_scheduler():
+    global _scheduler
+    if _scheduler is not None and _scheduler.running:
+        try:
+            _scheduler.shutdown(wait=False)
+        except Exception:
+            pass
 
 
 def init_scheduler(app):
@@ -12,7 +23,7 @@ def init_scheduler(app):
     every day at 10:30 AM IST (Asia/Kolkata).
     Guarded against Flask's debug reloader double-start.
     """
-    global _scheduler
+    global _scheduler, _shutdown_registered
     if app.config.get('TESTING'):
         return None
 
@@ -36,4 +47,7 @@ def init_scheduler(app):
         replace_existing=True
     )
     _scheduler.start()
+    if not _shutdown_registered:
+        atexit.register(_shutdown_scheduler)
+        _shutdown_registered = True
     return _scheduler
