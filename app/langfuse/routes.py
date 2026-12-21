@@ -1,0 +1,160 @@
+from datetime import datetime, timezone
+from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask_login import current_user, login_required
+from app.auth.decorators import admin_required
+from app.extensions import db
+from app.models import APIKeyMetadata, Application, LangfuseAlertLog
+from app.services.audit_service import log_audit
+from app.services.crypto_service import encrypt_value
+
+langfuse_bp = Blueprint('langfuse', __name__, url_prefix='/langfuse')
+
+
+@langfuse_bp.route('', methods=['GET'])
+@login_required
+def index():
+    app_filter = request.args.get('application_id', '').strip()
+    env_filter = request.args.get('environment', '').strip()
+    event_filter = request.args.get('event', '').strip()
+    status_filter = request.args.get('status', 'all').strip()  # 'all', 'unack', 'acked'
+
+    applications = Application.query.order_by(Application.name.asc()).all()
+    keys_query = APIKeyMetadata.query.filter(APIKeyMetadata.status != 'Revoked')
+    if app_filter and app_filter.isdigit():
+        keys_query = keys_query.filter(APIKeyMetadata.application_id == int(app_filter))
+    if env_filter:
+        keys_query = keys_query.filter(APIKeyMetadata.environment == env_filter)
+    active_keys = keys_query.order_by(APIKeyMetadata.name.asc()).all()
+
+    global_secret_set = bool(current_app.config.get('LANGFUSE_WEBHOOK_SECRET'))
+    base_url = current_app.config.get('APP_BASE_URL', request.host_url.rstrip('/')).rstrip('/')
+
+    now = datetime.now(timezone.utc)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    total_alerts = LangfuseAlertLog.query.count()
+    unack_alerts = LangfuseAlertLog.query.filter_by(is_acknowledged=False).count()
+    alerts_today = LangfuseAlertLog.query.filter(LangfuseAlertLog.received_at >= today_start).count()
+    configured_keys = sum(
+        1
+        for k in active_keys
+        if k.langfuse_webhook_secret
+        or (k.application and k.application.langfuse_webhook_secret)
+        or global_secret_set
+    )
+
+    # Build per-key webhook cards (covers UAT & Production separately)
+    key_cards = []
+    for k in active_keys:
+        latest_alert = k.langfuse_alerts.order_by(LangfuseAlertLog.received_at.desc()).first()
+        key_unack = k.langfuse_alerts.filter_by(is_acknowledged=False).count()
+        has_custom = bool(k.langfuse_webhook_secret)
+        has_app_secret = bool(k.application and k.application.langfuse_webhook_secret)
+        key_cards.append({
+            'key': k,
+            'webhook_url': f"{base_url}/webhooks/langfuse/key/{k.id}",
+            'has_custom_secret': has_custom,
+            'has_any_secret': bool(has_custom or has_app_secret or global_secret_set),
+            'latest_alert': latest_alert,
+            'unack_count': key_unack,
+        })
+
+    query = LangfuseAlertLog.query
+    if app_filter and app_filter.isdigit():
+        query = query.filter(LangfuseAlertLog.application_id == int(app_filter))
+    if event_filter:
+        query = query.filter(LangfuseAlertLog.event == event_filter)
+    if status_filter == 'unack':
+        query = query.filter_by(is_acknowledged=False)
+    elif status_filter == 'acked':
+        query = query.filter_by(is_acknowledged=True)
+
+    alerts = query.order_by(LangfuseAlertLog.received_at.desc()).limit(200).all()
+    events = [r[0] for r in LangfuseAlertLog.query.with_entities(LangfuseAlertLog.event).distinct().all()]
+
+    return render_template(
+        'langfuse/index.html',
+        key_cards=key_cards,
+        applications=applications,
+        alerts=alerts,
+        events=events,
+        total_alerts=total_alerts,
+        unack_alerts=unack_alerts,
+        alerts_today=alerts_today,
+        configured_keys=configured_keys,
+        total_keys=len(active_keys),
+        global_secret_set=global_secret_set,
+        generic_webhook_url=f"{base_url}/webhooks/langfuse",
+        current_app_filter=app_filter,
+        current_env=env_filter,
+        current_event=event_filter,
+        current_status=status_filter,
+    )
+
+
+@langfuse_bp.route('/keys/<int:key_id>/secret', methods=['POST'])
+@login_required
+@admin_required
+def update_key_secret(key_id):
+    key_obj = db.get_or_404(APIKeyMetadata, key_id)
+    secret = request.form.get('langfuse_webhook_secret', '').strip()
+
+    key_obj.langfuse_webhook_secret = encrypt_value(secret) if secret else None
+    db.session.commit()
+
+    log_audit(
+        action='LANGFUSE_SECRET_UPDATED',
+        resource_type='APIKey',
+        resource_id=key_obj.id,
+        details=f"{'Updated' if secret else 'Cleared'} Langfuse webhook secret for key '{key_obj.name}' ({key_obj.environment})",
+        user=current_user,
+    )
+    flash(
+        f"Langfuse webhook secret {'saved' if secret else 'cleared'} for '{key_obj.name}' ({key_obj.environment}).",
+        'success' if secret else 'info',
+    )
+    return redirect(url_for('langfuse.index'))
+
+
+@langfuse_bp.route('/apps/<int:app_id>/secret', methods=['POST'])
+@login_required
+@admin_required
+def update_app_secret(app_id):
+    app_obj = db.get_or_404(Application, app_id)
+    secret = request.form.get('langfuse_webhook_secret', '').strip()
+
+    app_obj.langfuse_webhook_secret = encrypt_value(secret) if secret else None
+    db.session.commit()
+
+    log_audit(
+        action='LANGFUSE_SECRET_UPDATED',
+        resource_type='Application',
+        resource_id=app_obj.id,
+        details=f"{'Updated' if secret else 'Cleared'} Langfuse webhook secret for '{app_obj.name}'",
+        user=current_user,
+    )
+    flash(
+        f"Langfuse webhook secret {'saved' if secret else 'cleared'} for '{app_obj.name}'.",
+        'success' if secret else 'info',
+    )
+    return redirect(url_for('langfuse.index'))
+
+
+@langfuse_bp.route('/alerts/<int:alert_id>/acknowledge', methods=['POST'])
+@login_required
+def acknowledge_alert(alert_id):
+    alert = db.get_or_404(LangfuseAlertLog, alert_id)
+    alert.is_acknowledged = True
+    alert.acknowledged_by = current_user.username
+    alert.acknowledged_at = datetime.now(timezone.utc)
+    db.session.commit()
+
+    log_audit(
+        action='LANGFUSE_ALERT_ACKNOWLEDGED',
+        resource_type='LangfuseAlert',
+        resource_id=alert.id,
+        details=f"Acknowledged Langfuse alert '{alert.project_name} - {alert.event}'",
+        user=current_user,
+    )
+    flash('Langfuse alert acknowledged.', 'info')
+    return redirect(request.referrer or url_for('langfuse.index'))

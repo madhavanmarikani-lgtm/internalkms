@@ -81,9 +81,12 @@
 
           <!-- Body Intro -->
           <tr>
-            <td style="padding:0 28px 14px; font-size:13.5px; color:#334155; line-height:1.5;">
+            <td style="padding:0 28px 14px; font-size:13.5px; color:#334155; line-height:1.6;">
               {% if items|length > 1 %}
-                These keys require your immediate attention to avoid service disruption. Please rotate them at the earliest.
+                <p style="margin:0 0 12px;">Hi Team,</p>
+                <p style="margin:0;">
+                  As per the AI Key Manager alert, <strong style="color:#991B1B;">{{ items|length }} of our {{ total_keys_count }} AI keys will expire {% if common_expiry_long %}on {{ common_expiry_long }}{% else %}soon{% endif %}</strong>. Please rotate the keys under your ownership on priority to avoid any service disruption.
+                </p>
               {% else %}
                 This key requires your immediate attention to avoid service disruption. Please rotate the key at the earliest.
               {% endif %}
@@ -91,54 +94,41 @@
           </tr>
 
           {% if items|length > 1 %}
-          <!-- Multi-Key Summary Table -->
+          <!-- Owner-Grouped Rotation Summary -->
           <tr>
-            <td style="padding:0 28px 24px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #FECACA; border-radius:12px; border-collapse:separate; border-spacing:0; overflow:hidden; font-size:12.5px;">
-                <thead>
-                  <tr style="background-color:#FEF2F2;">
-                    <th align="left" style="padding:10px 12px; border-bottom:1px solid #FECACA; color:#991B1B; font-size:11px; text-transform:uppercase; letter-spacing:0.04em;">Key &amp; Details</th>
-                    <th align="left" style="padding:10px 12px; border-bottom:1px solid #FECACA; color:#991B1B; font-size:11px; text-transform:uppercase; letter-spacing:0.04em;">Provider / Env</th>
-                    <th align="right" style="padding:10px 12px; border-bottom:1px solid #FECACA; color:#991B1B; font-size:11px; text-transform:uppercase; letter-spacing:0.04em;">Expiry</th>
-                  </tr>
-                </thead>
+            <td style="padding:0 28px 16px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #FECACA; border-radius:12px; border-collapse:separate; border-spacing:0; overflow:hidden; font-size:13px;">
                 <tbody>
-                  {% for item in items %}
-                  {% set k = item.key %}
+                  {% for s in owner_summaries %}
                   <tr style="background-color:{{ '#FFFFFF' if loop.index is odd else '#FFFBFB' }};">
-                    <td style="padding:10px 12px; border-bottom:1px solid #F1F5F9; vertical-align:top;">
-                      <div style="font-weight:700; color:#0F172A; font-size:13px;">{{ loop.index }}. {{ k.name }}</div>
-                      <div style="color:#475569; font-size:11.5px; margin-top:2px;">
-                        App: <strong>{{ k.application.name if k.application else 'Standalone' }}</strong> &bull; Owner: {{ k.owner_name }}
-                      </div>
-                      <div style="color:#64748B; font-size:11px; margin-top:2px;">
-                        Models: {{ k.allowed_models or 'All' }}
-                      </div>
-                    </td>
-                    <td style="padding:10px 12px; border-bottom:1px solid #F1F5F9; vertical-align:top;">
-                      <div style="font-weight:600; color:#1E293B;">{{ k.provider }}</div>
-                      <div style="margin-top:4px;">
-                        {% if k.environment == 'Production' %}
-                        <span style="display:inline-block; background-color:#FEE2E2; color:#B91C1C; font-weight:700; font-size:10.5px; padding:2px 8px; border-radius:999px;">{{ k.environment }}</span>
-                        {% else %}
-                        <span style="display:inline-block; background-color:#FEF3C7; color:#B45309; font-weight:700; font-size:10.5px; padding:2px 8px; border-radius:999px;">{{ k.environment }}</span>
-                        {% endif %}
-                      </div>
-                    </td>
-                    <td align="right" style="padding:10px 12px; border-bottom:1px solid #F1F5F9; vertical-align:top; white-space:nowrap;">
-                      {% if item.is_expired %}
-                        <span style="display:inline-block; background-color:#FEE2E2; color:#B91C1C; border:1px solid #FCA5A5; font-weight:700; font-size:11px; padding:2px 8px; border-radius:999px;">Expired</span>
-                      {% else %}
-                        <span style="display:inline-block; background-color:#FEE2E2; color:#B91C1C; border:1px solid #FCA5A5; font-weight:700; font-size:11px; padding:2px 8px; border-radius:999px;">{{ item.days_left }}d left</span>
-                      {% endif %}
-                      <div style="color:#DC2626; font-weight:700; font-size:11.5px; margin-top:4px;">
-                        {{ k.expires_at.strftime('%Y-%m-%d') if k.expires_at else 'N/A' }}
-                      </div>
+                    <td style="padding:12px 16px; border-bottom:{{ '1px solid #FEE2E2' if not loop.last else 'none' }}; line-height:1.55; color:#1E293B;">
+                      <strong style="color:#0F172A;">{{ s.owner }}</strong> &mdash; {{ s.apps_text }} &mdash; <span style="color:#991B1B; font-weight:600;">{{ s.providers_text }}.</span>
                     </td>
                   </tr>
                   {% endfor %}
                 </tbody>
               </table>
+            </td>
+          </tr>
+
+          <!-- Closing Instructions -->
+          <tr>
+            <td style="padding:0 28px 20px; font-size:13.5px; color:#334155; line-height:1.6;">
+              <p style="margin:0 0 10px;">
+                Please complete the rotation, update the new keys in the respective environments, verify the applications are working fine, and confirm completion in this thread.
+              </p>
+              <p style="margin:0; font-weight:600; color:#991B1B;">
+                Kindly treat this as urgent and close it well before the expiry date.
+              </p>
+            </td>
+          </tr>
+
+          <!-- CTA Button -->
+          <tr>
+            <td align="center" style="padding:0 28px 24px;">
+              <a href="{{ app_base_url }}/rotation" style="display:inline-block; background-color:#DC2626; color:#FFFFFF; text-decoration:none; font-size:13px; font-weight:600; padding:10px 22px; border-radius:8px;">
+                Open Key Rotation Console
+              </a>
             </td>
           </tr>
           {% else %}

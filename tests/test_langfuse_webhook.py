@@ -146,3 +146,91 @@ def test_langfuse_webhook_email_failure_returns_500(webhook_app, client):
     assert res.status_code == 500
     assert res.get_json()['status'] == 'error'
     assert 'SMTP auth failed' in res.get_json()['message']
+
+
+def _extract_csrf(html_bytes: bytes) -> str:
+    import re
+    m = re.search(rb'name="csrf_token"[^>]*value="([^"]+)"', html_bytes)
+    return m.group(1).decode('utf-8') if m else ''
+
+
+def test_per_app_webhook_and_langfuse_dashboard(webhook_app, client):
+    from app.models import APIKeyMetadata, Application, LangfuseAlertLog, User
+
+    with webhook_app.app_context():
+        admin = User(username='lf_admin', email='lfadmin@test.com', role='Admin')
+        admin.set_password('AdminPass123')
+        app_obj = Application(name='Kayal', owner_team='AI Team', environment='Production')
+        db.session.add(app_obj)
+        db.session.flush()
+        key_uat = APIKeyMetadata(
+            name='Kayal_UAT',
+            provider='OpenAI',
+            environment='UAT',
+            application_id=app_obj.id,
+            owner_name='Madhavan',
+            status='Active',
+        )
+        db.session.add_all([admin, key_uat])
+        db.session.commit()
+        key_id = key_uat.id
+
+    # Login as admin and set per-key secret via /langfuse UI
+    login_page = client.get('/login')
+    client.post(
+        '/login',
+        data={'csrf_token': _extract_csrf(login_page.data), 'username': 'lf_admin', 'password': 'AdminPass123'},
+        follow_redirects=True,
+    )
+    lf_page = client.get('/langfuse')
+    set_res = client.post(
+        f'/langfuse/keys/{key_id}/secret',
+        data={'csrf_token': _extract_csrf(lf_page.data), 'langfuse_webhook_secret': 'lf_key_secret_kayal_uat'},
+        follow_redirects=True,
+    )
+    assert set_res.status_code == 200
+    assert b'Custom secret set' in set_res.data
+
+    # Send signed webhook to /webhooks/langfuse/key/<key_id>
+    payload = json.dumps({
+        'event': 'daily_limit_exceeded',
+        'limit': 50.0,
+        'currentUsage': 52.5,
+        'message': 'Kayal UAT exceeded daily budget',
+    }).encode('utf-8')
+    sig = _sign_raw(payload, 'lf_key_secret_kayal_uat')
+
+    with patch('app.services.email_service.send_smtp_email', return_value=(True, 'Email sent')) as mock_send:
+        wh_res = client.post(
+            f'/webhooks/langfuse/key/{key_id}',
+            data=payload,
+            headers={'x-langfuse-signature': sig},
+            content_type='application/json',
+        )
+
+    assert wh_res.status_code == 200
+    mock_send.assert_called_once()
+    assert 'Kayal_UAT' in mock_send.call_args.kwargs['subject']
+
+    # Verify LangfuseAlertLog persisted & visible on /langfuse
+    dash_res = client.get('/langfuse')
+    assert dash_res.status_code == 200
+    assert b'Kayal UAT exceeded daily budget' in dash_res.data
+
+    with webhook_app.app_context():
+        log = LangfuseAlertLog.query.filter_by(key_id=key_id).first()
+        assert log is not None
+        assert log.email_status == 'Sent'
+        assert log.is_acknowledged is False
+        alert_id = log.id
+
+    # Acknowledge alert
+    ack_res = client.post(
+        f'/langfuse/alerts/{alert_id}/acknowledge',
+        data={'csrf_token': _extract_csrf(dash_res.data)},
+        follow_redirects=True,
+    )
+    assert ack_res.status_code == 200
+    with webhook_app.app_context():
+        updated = db.session.get(LangfuseAlertLog, alert_id)
+        assert updated.is_acknowledged is True

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Langfuse Usage &amp; Limit Alert</title>
+</head>
+<body style="margin:0; padding:0; background-color:#0F172A; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color:#1E293B;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px; background-color:#0F172A;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="640" cellspacing="0" cellpadding="0" style="max-width:100%; background-color:#FFFFFF; border-radius:16px; overflow:hidden; box-shadow:0 12px 32px rgba(0,0,0,0.28); border:1px solid #FECACA;">
+
+          <!-- Top Alert Accent Strip -->
+          <tr>
+            <td style="height:6px; background:linear-gradient(90deg, #B91C1C 0%, #DC2626 55%, #F59E0B 100%); font-size:0; line-height:0;">&nbsp;</td>
+          </tr>
+
+          <!-- Header -->
+          <tr>
+            <td style="padding:24px 28px 16px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td valign="middle">
+                    <table role="presentation" cellspacing="0" cellpadding="0">
+                      <tr>
+                        <td valign="middle" style="padding-right:12px;">
+                          <div style="width:38px; height:38px; border-radius:10px; background-color:#FEF2F2; border:1px solid #FECACA; text-align:center; line-height:38px; font-size:20px; color:#DC2626;">
+                            &#9888;
+                          </div>
+                        </td>
+                        <td valign="middle">
+                          <div style="font-size:20px; font-weight:700; color:#0F172A; letter-spacing:-0.02em; line-height:1.2;">AI Key Manager</div>
+                          <div style="font-size:12px; color:#64748B; margin-top:2px;">Langfuse Usage &amp; Cost Governance</div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td align="right" valign="middle">
+                    <span style="display:inline-block; background-color:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE; border-radius:999px; padding:5px 12px; font-size:11px; font-weight:700; white-space:nowrap;">
+                      Langfuse Webhook Alert
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Alert Callout Box -->
+          <tr>
+            <td style="padding:0 28px 18px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FEF2F2; border:1px solid #FECACA; border-left:4px solid #DC2626; border-radius:12px;">
+                <tr>
+                  <td width="60" align="center" valign="middle" style="padding:16px 0; border-right:2px solid #FCA5A5; font-size:24px; color:#DC2626;">
+                    &#9888;
+                  </td>
+                  <td valign="middle" style="padding:14px 18px;">
+                    <div style="font-size:17px; font-weight:700; color:#991B1B; line-height:1.25;">
+                      {{ project_name }} &mdash; {{ event }}
+                    </div>
+                    <div style="font-size:13px; color:#7F1D1D; margin-top:4px;">
+                      {{ alert_message }}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Details Table -->
+          <tr>
+            <td style="padding:0 28px 20px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #E2E8F0; border-radius:12px; overflow:hidden; border-collapse:separate; border-spacing:0;">
+                <tr style="background-color:#F8FAFC;">
+                  <td style="padding:10px 14px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#475569; border-bottom:1px solid #E2E8F0; width:36%;">
+                    Field
+                  </td>
+                  <td style="padding:10px 14px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#475569; border-bottom:1px solid #E2E8F0;">
+                    Value
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 14px; font-size:13px; font-weight:600; color:#475569; border-bottom:1px solid #F1F5F9;">Project / App</td>
+                  <td style="padding:10px 14px; font-size:13px; font-weight:700; color:#0F172A; border-bottom:1px solid #F1F5F9;">{{ project_name }}</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 14px; font-size:13px; font-weight:600; color:#475569; border-bottom:1px solid #F1F5F9;">Event Type</td>
+                  <td style="padding:10px 14px; font-size:13px; border-bottom:1px solid #F1F5F9;">
+                    <span style="display:inline-block; background-color:#FEF2F2; color:#B91C1C; border:1px solid #FECACA; border-radius:6px; padding:2px 8px; font-size:12px; font-weight:600;">
+                      {{ event }}
+                    </span>
+                  </td>
+                </tr>
+                {% if usage is not none %}
+                <tr>
+                  <td style="padding:10px 14px; font-size:13px; font-weight:600; color:#475569; border-bottom:1px solid #F1F5F9;">Current Usage</td>
+                  <td style="padding:10px 14px; font-size:13px; font-weight:700; color:#B91C1C; border-bottom:1px solid #F1F5F9;">{{ usage }}</td>
+                </tr>
+                {% endif %}
+                {% if limit is not none %}
+                <tr>
+                  <td style="padding:10px 14px; font-size:13px; font-weight:600; color:#475569; border-bottom:1px solid #F1F5F9;">Configured Limit</td>
+                  <td style="padding:10px 14px; font-size:13px; font-weight:600; color:#0F172A; border-bottom:1px solid #F1F5F9;">{{ limit }}</td>
+                </tr>
+                {% endif %}
+                <tr>
+                  <td style="padding:10px 14px; font-size:13px; font-weight:600; color:#475569; border-bottom:1px solid #F1F5F9;">Triggered At</td>
+                  <td style="padding:10px 14px; font-size:13px; color:#475569; border-bottom:1px solid #F1F5F9;">{{ triggered_at }}</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 14px; font-size:13px; font-weight:600; color:#475569;">Details</td>
+                  <td style="padding:10px 14px; font-size:13px; color:#1E293B;">{{ alert_message }}</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- CTA Button -->
+          <tr>
+            <td align="center" style="padding:0 28px 26px;">
+              <a href="{{ app_base_url }}/dashboard" style="display:inline-block; background-color:#2563EB; color:#FFFFFF; text-decoration:none; font-size:13px; font-weight:600; padding:10px 22px; border-radius:8px;">
+                Open AI Key Manager
+              </a>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color:#F8FAFC; padding:14px 28px; border-top:1px solid #E2E8F0; text-align:center; font-size:11px; color:#64748B;">
+              Automated alert from AI Key Manager &bull; Langfuse Webhook Integration
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

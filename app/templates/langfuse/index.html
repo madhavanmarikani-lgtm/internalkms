@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+
+{% block title %}Langfuse Alerts{% endblock %}
+{% block page_title %}Langfuse Webhook &amp; Alert Monitor{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1 editorial-title">Langfuse Alerts</h3>
+    <p class="text-muted small mb-0">Per-key Langfuse webhook endpoints (UAT &amp; Production), encrypted secrets, and live usage/cost alerts.</p>
+  </div>
+  <div class="d-flex flex-column align-items-md-end gap-1">
+    <div class="input-group input-group-sm" style="max-width: 360px;">
+      <span class="input-group-text bg-white text-muted">Global URL</span>
+      <input type="text" class="form-control bg-white font-monospace" value="{{ generic_webhook_url }}" readonly>
+      <button type="button" class="btn btn-light border copy-btn" data-copy="{{ generic_webhook_url }}" title="Copy Global Webhook URL">
+        <i data-lucide="copy" style="width: 14px; height: 14px;"></i>
+      </button>
+    </div>
+    <div class="text-muted" style="font-size: 0.72rem;">
+      Use per-key URLs below, or paste the Global URL into all Langfuse projects (auto-matches any saved secret).
+    </div>
+  </div>
+</div>
+
+<!-- 4 KPI Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-card-olive h-100">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <span class="text-muted small fw-semibold">Connected Keys</span>
+        <div class="stat-icon-box" style="background: #EFF6FF; color: #2563EB;">
+          <i data-lucide="webhook"></i>
+        </div>
+      </div>
+      <div class="fs-2 fw-bold lh-1 mb-1 editorial-title">{{ configured_keys }} / {{ total_keys }}</div>
+      <div class="small text-muted">Active keys ready for webhooks</div>
+    </div>
+  </div>
+
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card h-100" style="border-top: 3px solid #16A34A;">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <span class="text-muted small fw-semibold">Alerts Today (UTC)</span>
+        <div class="stat-icon-box" style="background: #DCFCE7; color: #16A34A;">
+          <i data-lucide="activity"></i>
+        </div>
+      </div>
+      <div class="fs-2 fw-bold lh-1 mb-1 editorial-title">{{ alerts_today }}</div>
+      <div class="small text-muted">Webhooks received today</div>
+    </div>
+  </div>
+
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-card-amber h-100">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <span class="text-muted small fw-semibold">Unacknowledged</span>
+        <div class="stat-icon-box" style="background: #FEF3C7; color: #B45309;">
+          <i data-lucide="bell-ring"></i>
+        </div>
+      </div>
+      <div class="fs-2 fw-bold lh-1 mb-1 editorial-title" style="color: {{ '#DC2626' if unack_alerts > 0 else '#B45309' }};">{{ unack_alerts }}</div>
+      <div class="small text-muted">Pending team review</div>
+    </div>
+  </div>
+
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-card-terracotta h-100">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <span class="text-muted small fw-semibold">Total Alert Logs</span>
+        <div class="stat-icon-box" style="background: #F1F5F9; color: #475569;">
+          <i data-lucide="archive"></i>
+        </div>
+      </div>
+      <div class="fs-2 fw-bold lh-1 mb-1 editorial-title">{{ total_alerts }}</div>
+      <div class="small text-muted">All-time webhook events</div>
+    </div>
+  </div>
+</div>
+
+<!-- Filter Bar -->
+<div class="card card-custom p-3 mb-4">
+  <form method="GET" action="{{ url_for('langfuse.index') }}" class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-medium text-muted mb-1">Application</label>
+      <select name="application_id" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value="">All Applications</option>
+        {% for app in applications %}
+        <option value="{{ app.id }}" {% if current_app_filter == app.id|string %}selected{% endif %}>{{ app.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-medium text-muted mb-1">Environment</label>
+      <select name="environment" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value="">All Environments</option>
+        <option value="Production" {% if current_env == 'Production' %}selected{% endif %}>Production</option>
+        <option value="UAT" {% if current_env == 'UAT' %}selected{% endif %}>UAT</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-medium text-muted mb-1">Event</label>
+      <select name="event" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value="">All Events</option>
+        {% for ev in events %}
+        <option value="{{ ev }}" {% if current_event == ev %}selected{% endif %}>{{ ev }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-medium text-muted mb-1">Status</label>
+      <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value="all" {% if current_status == 'all' %}selected{% endif %}>All Alerts</option>
+        <option value="unack" {% if current_status == 'unack' %}selected{% endif %}>Unacknowledged</option>
+        <option value="acked" {% if current_status == 'acked' %}selected{% endif %}>Acknowledged</option>
+      </select>
+    </div>
+    <div class="col-md-2 d-flex gap-1">
+      <button type="submit" class="btn btn-sm btn-primary w-100">Filter</button>
+      <a href="{{ url_for('langfuse.index') }}" class="btn btn-sm btn-light border" title="Reset"><i data-lucide="x" style="width: 14px; height: 14px;"></i></a>
+    </div>
+  </form>
+</div>
+
+<!-- Per-Key Webhook Endpoints (UAT & Production) -->
+<div class="card card-custom p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+      <i data-lucide="key-round" class="text-primary"></i>
+      <span>Key Webhook Endpoints ({{ key_cards|length }})</span>
+    </h6>
+    <span class="small text-muted">
+      Global fallback secret (<code>LANGFUSE_WEBHOOK_SECRET</code>):
+      {% if global_secret_set %}
+        <span class="badge badge-soft-success">Configured</span>
+      {% else %}
+        <span class="badge badge-soft-slate">Not Set</span>
+      {% endif %}
+    </span>
+  </div>
+
+  {% if key_cards %}
+  <div class="row g-3">
+    {% for item in key_cards %}
+    {% set k = item.key %}
+    <div class="col-md-6 col-xl-4">
+      <div class="p-3 rounded border h-100 d-flex flex-column justify-content-between {% if item.unack_count > 0 %}border-danger bg-danger bg-opacity-10{% else %}bg-light{% endif %}">
+        <div>
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+            <div class="min-w-0">
+              <div class="fw-bold text-dark text-truncate">{{ k.name }}</div>
+              <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                <span class="text-muted" style="font-size: 0.74rem;">{{ k.application.name if k.application else 'Standalone' }}</span>
+                {% if k.environment == 'Production' %}
+                  <span class="badge badge-soft-danger" style="font-size: 0.66rem;">Production</span>
+                {% else %}
+                  <span class="badge badge-soft-warning" style="font-size: 0.66rem;">{{ k.environment }}</span>
+                {% endif %}
+                <span class="badge-provider badge-{{ k.provider.lower().replace(' ', '-') }}" style="font-size: 0.66rem;">{{ k.provider }}</span>
+              </div>
+            </div>
+            {% if item.unack_count > 0 %}
+              <span class="badge bg-danger flex-shrink-0">{{ item.unack_count }} Open</span>
+            {% elif item.has_any_secret %}
+              <span class="badge badge-soft-success flex-shrink-0">Ready</span>
+            {% else %}
+              <span class="badge badge-soft-warning flex-shrink-0">Secret Needed</span>
+            {% endif %}
+          </div>
+
+          <div class="input-group input-group-sm mb-2">
+            <input type="text" class="form-control font-monospace bg-white" value="{{ item.webhook_url }}" readonly style="font-size: 0.74rem;">
+            <button type="button" class="btn btn-light border copy-btn" data-copy="{{ item.webhook_url }}" title="Copy Key Webhook URL">
+              <i data-lucide="copy" style="width: 13px; height: 13px;"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-1">
+          <div class="small text-muted" style="font-size: 0.72rem;">
+            {% if item.has_custom_secret %}
+              <span class="text-success fw-medium">Custom secret set</span>
+            {% elif global_secret_set %}
+              <span>Using global secret</span>
+            {% else %}
+              <span class="text-warning fw-medium">No secret configured</span>
+            {% endif %}
+            {% if item.latest_alert %}
+              &bull; Last: {{ item.latest_alert.received_at.strftime('%m-%d %H:%M') }}
+            {% endif %}
+          </div>
+          {% if current_user.is_admin %}
+          <button type="button" class="btn btn-sm btn-light border py-0 px-2" data-bs-toggle="modal" data-bs-target="#keySecretModal{{ k.id }}">
+            <i data-lucide="key" style="width: 12px; height: 12px;"></i>
+            <span class="small">{{ 'Edit' if item.has_custom_secret else 'Set' }} Secret</span>
+          </button>
+
+          <div class="modal fade text-start" id="keySecretModal{{ k.id }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+              <form method="POST" action="{{ url_for('langfuse.update_key_secret', key_id=k.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-content border-0 shadow-lg" style="border-radius: 12px;">
+                  <div class="modal-header bg-light border-bottom">
+                    <h6 class="modal-title fw-bold">Langfuse Secret: {{ k.name }} ({{ k.environment }})</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                  </div>
+                  <div class="modal-body">
+                    <div class="mb-2">
+                      <label class="form-label small fw-semibold">Webhook Signing Secret</label>
+                      <input type="password" class="form-control form-control-sm font-monospace" name="langfuse_webhook_secret" placeholder="Paste secret from Langfuse (leave blank to clear)">
+                    </div>
+                    <div class="form-text small">Stored AES-encrypted at rest. Use URL <code>{{ item.webhook_url }}</code> (or Global URL) in Langfuse.</div>
+                  </div>
+                  <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-sm btn-light border" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary">Save Secret</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="text-center py-4 text-muted small">No active API keys found matching your filters.</div>
+  {% endif %}
+</div>
+
+<!-- Live Alert History -->
+<div class="card card-custom overflow-hidden">
+  <div class="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+    <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+      <i data-lucide="activity" class="text-primary"></i>
+      <span>Incoming Alert Logs</span>
+    </h6>
+    <span class="badge badge-soft-slate">{{ alerts|length }} log(s)</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-saas mb-0 align-middle">
+      <thead>
+        <tr>
+          <th>Received (UTC)</th>
+          <th>Project / Key</th>
+          <th>Event</th>
+          <th>Usage / Limit</th>
+          <th>Message</th>
+          <th>Email</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if alerts %}
+          {% for al in alerts %}
+          <tr class="{% if not al.is_acknowledged %}row-expiring-7d{% endif %}">
+            <td class="text-muted text-nowrap small">{{ al.received_at.strftime('%Y-%m-%d %H:%M') if al.received_at else '-' }}</td>
+            <td>
+              <div class="fw-semibold text-dark">{{ al.project_name }}</div>
+              {% if al.key_metadata %}
+                <span class="badge {% if al.key_metadata.environment == 'Production' %}badge-soft-danger{% else %}badge-soft-warning{% endif %}" style="font-size: 0.65rem;">
+                  {{ al.key_metadata.environment }}
+                </span>
+              {% endif %}
+            </td>
+            <td><span class="badge badge-soft-danger">{{ al.event }}</span></td>
+            <td class="small text-nowrap">
+              {% if al.current_usage or al.limit_value %}
+                <strong>{{ al.current_usage or '-' }}</strong> / {{ al.limit_value or '-' }}
+              {% else %}
+                <span class="text-muted">-</span>
+              {% endif %}
+            </td>
+            <td class="small text-muted" style="max-width: 260px;">
+              <div class="text-truncate" title="{{ al.message }}">{{ al.message or '-' }}</div>
+            </td>
+            <td>
+              {% if al.email_status == 'Sent' %}
+                <span class="badge badge-soft-success">Sent</span>
+              {% else %}
+                <span class="badge badge-soft-danger" title="{{ al.email_error or '' }}">Failed</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if al.is_acknowledged %}
+                <span class="badge badge-soft-slate">Acknowledged</span>
+              {% else %}
+                <span class="badge badge-soft-warning">Open</span>
+              {% endif %}
+            </td>
+            <td class="text-end text-nowrap">
+              <button type="button" class="btn btn-sm btn-light border py-1 px-2" data-bs-toggle="modal" data-bs-target="#payloadModal{{ al.id }}" title="View Payload">
+                <i data-lucide="code-2"></i>
+              </button>
+              {% if not al.is_acknowledged %}
+              <form method="POST" action="{{ url_for('langfuse.acknowledge_alert', alert_id=al.id) }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-light border text-success py-1 px-2" title="Acknowledge Alert">
+                  <i data-lucide="check"></i>
+                </button>
+              </form>
+              {% endif %}
+
+              <div class="modal fade text-start" id="payloadModal{{ al.id }}" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-lg">
+                  <div class="modal-content border-0 shadow-lg" style="border-radius: 12px;">
+                    <div class="modal-header bg-light border-bottom">
+                      <h6 class="modal-title fw-bold">Webhook Payload: {{ al.project_name }} ({{ al.event }})</h6>
+                      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                      <pre class="bg-light p-3 rounded border small mb-0" style="max-height: 360px; overflow: auto;">{{ al.raw_payload or '{}' }}</pre>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="8" class="text-center py-5 text-muted">No Langfuse webhook alerts received yet.</td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

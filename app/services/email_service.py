@@ -1,4 +1,3 @@
-import html
 import json
 import smtplib
 import urllib.error
@@ -132,10 +131,60 @@ def send_smtp_email(subject, html_body, text_body=None, recipients=None, key_id=
         return False, str(exc)
 
 
+def _format_and_list(items, sep_pair=' and '):
+    items = [i for i in items if i]
+    if not items:
+        return ''
+    if len(items) == 1:
+        return items[0]
+    if len(items) == 2:
+        return f"{items[0]}{sep_pair}{items[1]}"
+    return f"{', '.join(items[:-1])}{sep_pair}{items[-1]}"
+
+
+def _build_owner_summaries(formatted_items):
+    """Group expiring keys by owner -> applications (with environments) & providers."""
+    owners = {}
+    for it in formatted_items:
+        k = it['key']
+        owner = (getattr(k, 'owner_name', None) or 'Key Owner').strip()
+        if owner not in owners:
+            owners[owner] = {'apps': {}, 'providers': []}
+
+        app_name = k.application.name if getattr(k, 'application', None) else k.name
+        env = (getattr(k, 'environment', None) or '').strip()
+        if app_name not in owners[owner]['apps']:
+            owners[owner]['apps'][app_name] = []
+        if env and env not in owners[owner]['apps'][app_name]:
+            owners[owner]['apps'][app_name].append(env)
+
+        prov = (getattr(k, 'provider', None) or '').strip()
+        if prov and prov not in owners[owner]['providers']:
+            owners[owner]['providers'].append(prov)
+
+    summaries = []
+    for owner, info in owners.items():
+        app_parts = []
+        for app_name, envs in info['apps'].items():
+            if envs:
+                ordered_envs = sorted(envs, key=lambda e: (0 if e.upper() == 'UAT' else 1, e))
+                app_parts.append(f"{app_name} ({' & '.join(ordered_envs)})")
+            else:
+                app_parts.append(app_name)
+        providers_str = _format_and_list(info['providers'], sep_pair=' and ')
+        providers_label = f"{providers_str} {'key' if len(info['providers']) == 1 and len(formatted_items) == 1 else 'keys'}" if providers_str else 'AI keys'
+        summaries.append({
+            'owner': owner,
+            'apps_text': ', '.join(app_parts),
+            'providers_text': providers_label,
+        })
+    return summaries
+
+
 def send_expiry_digest_email(items, trigger_type='Expiry Alert'):
     """
-    Sends ONE consolidated danger-red HTML email containing all expiring/expired keys.
-    items: list of (key, alert_type, days_left) tuples.
+    Sends ONE consolidated danger-red HTML email containing all expiring/expired keys,
+    grouped by owner, application/environments, and providers.
     """
     if not items:
         return False, 'No expiring keys to email'
@@ -160,14 +209,22 @@ def send_expiry_digest_email(items, trigger_type='Expiry Alert'):
         expiring_keys_count = len(items)
 
     formatted_items = []
+    expiry_dates = set()
     for key, alert_type, days_left in items:
         dl = int(days_left)
+        if getattr(key, 'expires_at', None):
+            expiry_dates.add(key.expires_at.date())
         formatted_items.append({
             'key': key,
             'alert_type': alert_type,
             'days_left': max(0, dl),
             'is_expired': days_left <= 0,
         })
+
+    owner_summaries = _build_owner_summaries(formatted_items)
+    common_expiry_dt = next(iter(expiry_dates)) if len(expiry_dates) == 1 else None
+    common_expiry_short = common_expiry_dt.strftime('%d %b %Y').lstrip('0') if common_expiry_dt else None
+    common_expiry_long = common_expiry_dt.strftime('%d %B %Y').lstrip('0') if common_expiry_dt else None
 
     first = formatted_items[0]
     first_key = first['key']
@@ -181,32 +238,58 @@ def send_expiry_digest_email(items, trigger_type='Expiry Alert'):
         log_key_id = getattr(first_key, 'id', None)
         log_key_name = getattr(first_key, 'name', None)
     else:
-        subject = f"[URGENT] {len(formatted_items)} AI Keys Expiring / Expired - Immediate Action Required"
+        subject = (
+            f"Urgent: Rotate {len(formatted_items)} AI Keys Expiring on {common_expiry_short}"
+            if common_expiry_short
+            else f"Urgent: Rotate {len(formatted_items)} AI Keys Expiring Soon / Expired"
+        )
         log_key_id = None
         log_key_name = f"{len(formatted_items)} Keys Digest"
+
+    app_base_url = current_app.config.get('APP_BASE_URL', 'http://127.0.0.1:5001').rstrip('/')
 
     html_body = render_template(
         'emails/expiry_alert.html',
         items=formatted_items,
+        owner_summaries=owner_summaries,
+        common_expiry_short=common_expiry_short,
+        common_expiry_long=common_expiry_long,
         key=first_key,
         alert_type=first['alert_type'],
         days_left=first['days_left'],
         is_expired=first['is_expired'],
         total_keys_count=total_keys_count,
-        expiring_keys_count=expiring_keys_count
+        expiring_keys_count=expiring_keys_count,
+        app_base_url=app_base_url,
     )
 
-    lines = [f"AI Key Manager Alert ({expiring_keys_count} Expiring / {total_keys_count} Total Keys):"]
-    for idx, it in enumerate(formatted_items, start=1):
-        k = it['key']
+    if len(formatted_items) > 1:
+        when_phrase = f"on {common_expiry_long}" if common_expiry_long else "soon"
+        lines = [
+            "Hi Team,",
+            "",
+            f"As per the AI Key Manager alert, {len(formatted_items)} of our {total_keys_count} AI keys will expire {when_phrase}. Please rotate the keys under your ownership on priority to avoid any service disruption.",
+            "",
+        ]
+        for s in owner_summaries:
+            lines.append(f"{s['owner']} — {s['apps_text']} — {s['providers_text']}.")
+            lines.append("")
+        lines.extend([
+            "Please complete the rotation, update the new keys in the respective environments, verify the applications are working fine, and confirm completion in this thread.",
+            "",
+            "Kindly treat this as urgent and close it well before the expiry date.",
+        ])
+        text_body = "\n".join(lines)
+    else:
+        k = first_key
         exp_str = k.expires_at.strftime('%Y-%m-%d') if k.expires_at else 'N/A'
-        status_str = 'Expired' if it['is_expired'] else f"{it['days_left']}d left"
-        lines.append(
-            f"{idx}. {k.name} | App: {k.application.name if k.application else 'Standalone'} | "
+        status_str = 'Expired' if first['is_expired'] else f"{first['days_left']}d left"
+        text_body = (
+            f"AI Key Manager Alert ({expiring_keys_count} Expiring / {total_keys_count} Total Keys):\n"
+            f"1. {k.name} | App: {k.application.name if k.application else 'Standalone'} | "
             f"Env: {k.environment} | Provider: {k.provider} | Owner: {k.owner_name} | "
             f"Models: {k.allowed_models or 'All'} | {status_str} (Expiry: {exp_str})"
         )
-    text_body = "\n".join(lines)
 
     return send_smtp_email(
         subject,
@@ -225,6 +308,9 @@ def send_expiry_alert_email(key, alert_type, days_left):
 
 def send_langfuse_alert_email(data):
     """Formats a Langfuse webhook payload into an alert email and dispatches it via send_smtp_email."""
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+
     event = str(data.get('event') or data.get('type') or 'Langfuse Alert').strip()
     project_obj = data.get('project') if isinstance(data.get('project'), dict) else {}
     project_name = str(
@@ -237,46 +323,31 @@ def send_langfuse_alert_email(data):
     limit = data.get('limit')
     usage = data.get('currentUsage') if data.get('currentUsage') is not None else data.get('usage')
     alert_message = str(data.get('message') or 'A Langfuse usage or limit alert was triggered.').strip()
+    triggered_at = datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).strftime('%Y-%m-%d %H:%M IST')
+    app_base_url = current_app.config.get('APP_BASE_URL', 'http://127.0.0.1:5001').rstrip('/')
 
     subject = f"[Langfuse Alert] {project_name} - {event}"
 
-    details_rows = [
-        f"<tr><td style='padding:6px 12px;font-weight:600;color:#475569;'>Project</td><td style='padding:6px 12px;'>{html.escape(project_name)}</td></tr>",
-        f"<tr><td style='padding:6px 12px;font-weight:600;color:#475569;'>Event</td><td style='padding:6px 12px;'>{html.escape(event)}</td></tr>",
-    ]
+    html_body = render_template(
+        'emails/langfuse_alert.html',
+        project_name=project_name,
+        event=event,
+        usage=usage,
+        limit=limit,
+        alert_message=alert_message,
+        triggered_at=triggered_at,
+        app_base_url=app_base_url,
+    )
+
     text_lines = [
         f"Langfuse Alert: {project_name} - {event}",
         f"Message: {alert_message}",
+        f"Triggered At: {triggered_at}",
     ]
-
     if usage is not None:
-        details_rows.append(
-            f"<tr><td style='padding:6px 12px;font-weight:600;color:#475569;'>Current Usage</td><td style='padding:6px 12px;'>{html.escape(str(usage))}</td></tr>"
-        )
         text_lines.append(f"Current Usage: {usage}")
-
     if limit is not None:
-        details_rows.append(
-            f"<tr><td style='padding:6px 12px;font-weight:600;color:#475569;'>Limit</td><td style='padding:6px 12px;'>{html.escape(str(limit))}</td></tr>"
-        )
         text_lines.append(f"Limit: {limit}")
-
-    details_rows.append(
-        f"<tr><td style='padding:6px 12px;font-weight:600;color:#475569;'>Message</td><td style='padding:6px 12px;'>{html.escape(alert_message)}</td></tr>"
-    )
-
-    html_body = (
-        "<div style='font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #E2E8F0;border-radius:10px;overflow:hidden;'>"
-        "<div style='background:#0B0F0C;color:#FFFFFF;padding:16px 20px;border-bottom:3px solid #4A943E;'>"
-        f"<h2 style='margin:0;font-size:18px;'>Langfuse Alert: {html.escape(project_name)}</h2>"
-        "</div>"
-        "<div style='padding:16px 20px;background:#FFFFFF;'>"
-        "<table style='width:100%;border-collapse:collapse;font-size:14px;'>"
-        + "".join(details_rows)
-        + "</table>"
-        "</div>"
-        "</div>"
-    )
     text_body = "\n".join(text_lines)
 
     return send_smtp_email(

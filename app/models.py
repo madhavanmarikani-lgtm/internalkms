@@ -53,11 +53,18 @@ class Application(db.Model):
     owner_team = db.Column(db.String(100), nullable=False)
     contact_email = db.Column(db.String(120), nullable=True)
     status = db.Column(db.String(30), default='Active', nullable=False)  # Active, Deprecated, Maintenance
+    langfuse_webhook_secret = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
     
     # Relationships
     api_keys = db.relationship('APIKeyMetadata', backref='application', lazy=True, cascade='all, delete-orphan')
+    langfuse_alerts = db.relationship('LangfuseAlertLog', backref='application', lazy='dynamic')
+
+    @property
+    def decrypted_langfuse_secret(self):
+        from app.services.crypto_service import decrypt_value
+        return decrypt_value(self.langfuse_webhook_secret)
 
     def __repr__(self):
         return f'<Application {self.name}>'
@@ -100,10 +107,17 @@ class APIKeyMetadata(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
     notes = db.Column(db.Text, nullable=True)
+    langfuse_webhook_secret = db.Column(db.Text, nullable=True)
     
     # Relationships
     rotations = db.relationship('KeyRotationLog', backref='key_metadata', lazy='dynamic', cascade='all, delete-orphan')
     alerts = db.relationship('ExpiryAlert', backref='key_metadata', lazy='dynamic', cascade='all, delete-orphan')
+    langfuse_alerts = db.relationship('LangfuseAlertLog', backref='key_metadata', lazy='dynamic')
+
+    @property
+    def decrypted_langfuse_secret(self):
+        from app.services.crypto_service import decrypt_value
+        return decrypt_value(self.langfuse_webhook_secret)
 
     @property
     def decrypted_project_name(self):
@@ -237,3 +251,26 @@ class EmailLog(db.Model):
 
     def __repr__(self):
         return f'<EmailLog {self.status} to {self.recipients}>'
+
+
+class LangfuseAlertLog(db.Model):
+    __tablename__ = 'langfuse_alert_logs'
+
+    id = db.Column(db.Integer, primary_key=True)
+    received_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), index=True)
+    application_id = db.Column(db.Integer, db.ForeignKey('applications.id'), nullable=True)
+    key_id = db.Column(db.Integer, db.ForeignKey('api_key_metadata.id'), nullable=True)
+    project_name = db.Column(db.String(120), nullable=False)
+    event = db.Column(db.String(100), nullable=False)
+    current_usage = db.Column(db.String(80), nullable=True)
+    limit_value = db.Column(db.String(80), nullable=True)
+    message = db.Column(db.Text, nullable=True)
+    raw_payload = db.Column(db.Text, nullable=True)
+    email_status = db.Column(db.String(20), default='Sent', nullable=False)  # Sent, Failed
+    email_error = db.Column(db.Text, nullable=True)
+    is_acknowledged = db.Column(db.Boolean, default=False, nullable=False)
+    acknowledged_by = db.Column(db.String(64), nullable=True)
+    acknowledged_at = db.Column(db.DateTime, nullable=True)
+
+    def __repr__(self):
+        return f'<LangfuseAlertLog {self.project_name} - {self.event}>'

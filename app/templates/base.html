@@ -110,6 +110,15 @@
           {% endif %}
         </a>
       </li>
+      <li>
+        <a href="{{ url_for('langfuse.index') }}" class="nav-item-link {% if request.endpoint and request.endpoint.startswith('langfuse.') %}active{% endif %}">
+          <i data-lucide="webhook"></i>
+          <span>Langfuse Alerts</span>
+          {% if global_unack_langfuse and global_unack_langfuse > 0 %}
+            <span class="badge bg-danger rounded-pill ms-auto">{{ global_unack_langfuse }}</span>
+          {% endif %}
+        </a>
+      </li>
       {% if current_user.is_authenticated and current_user.is_admin %}
       <li>
         <a href="{{ url_for('audit.index') }}" class="nav-item-link {% if request.endpoint and request.endpoint.startswith('audit.') %}active{% endif %}">

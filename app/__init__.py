@@ -12,6 +12,19 @@ def ensure_schema_columns():
         if 'server_provider' not in cols:
             db.session.execute(text('ALTER TABLE applications ADD COLUMN server_provider VARCHAR(80)'))
             db.session.commit()
+        if 'langfuse_webhook_secret' not in cols:
+            db.session.execute(text('ALTER TABLE applications ADD COLUMN langfuse_webhook_secret TEXT'))
+            db.session.commit()
+    if inspector.has_table('api_key_metadata'):
+        key_cols = {c['name'] for c in inspector.get_columns('api_key_metadata')}
+        if 'langfuse_webhook_secret' not in key_cols:
+            db.session.execute(text('ALTER TABLE api_key_metadata ADD COLUMN langfuse_webhook_secret TEXT'))
+            db.session.commit()
+    if inspector.has_table('langfuse_alert_logs'):
+        lf_cols = {c['name'] for c in inspector.get_columns('langfuse_alert_logs')}
+        if 'key_id' not in lf_cols:
+            db.session.execute(text('ALTER TABLE langfuse_alert_logs ADD COLUMN key_id INTEGER'))
+            db.session.commit()
 
 
 def create_app(config_name=None):
@@ -43,6 +56,7 @@ def create_app(config_name=None):
     from app.audit.routes import audit_bp
     from app.admin.routes import admin_bp
     from app.webhooks.routes import webhooks_bp
+    from app.langfuse.routes import langfuse_bp
     
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
@@ -53,6 +67,7 @@ def create_app(config_name=None):
     app.register_blueprint(audit_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(webhooks_bp)
+    app.register_blueprint(langfuse_bp)
 
     @app.errorhandler(404)
     def page_not_found(error):
@@ -78,21 +93,25 @@ def create_app(config_name=None):
     # Context processor to inject system name, unread alert count, and daily report keys
     @app.context_processor
     def inject_global_data():
-        from app.models import SystemSetting, ExpiryAlert, APIKeyMetadata
+        from app.models import SystemSetting, ExpiryAlert, APIKeyMetadata, LangfuseAlertLog
         from flask_login import current_user
         app_name = SystemSetting.get_value('app_title', 'AI Key Manager')
         unack_alerts = 0
+        unack_langfuse = 0
         daily_report_keys = []
         if current_user and current_user.is_authenticated:
             try:
                 unack_alerts = ExpiryAlert.query.filter_by(is_acknowledged=False).count()
+                unack_langfuse = LangfuseAlertLog.query.filter_by(is_acknowledged=False).count()
                 daily_report_keys = APIKeyMetadata.query.order_by(APIKeyMetadata.updated_at.desc()).all()
             except Exception:
                 unack_alerts = 0
+                unack_langfuse = 0
                 daily_report_keys = []
         return dict(
             global_app_title=app_name,
             global_unack_alerts=unack_alerts,
+            global_unack_langfuse=unack_langfuse,
             global_daily_report_keys=daily_report_keys
         )
         
