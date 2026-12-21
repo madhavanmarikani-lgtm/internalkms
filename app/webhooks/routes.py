@@ -9,12 +9,8 @@ from app.services.email_service import send_langfuse_alert_email
 webhooks_bp = Blueprint('webhooks', __name__, url_prefix='/webhooks')
 
 
-def _verify_langfuse_signature(payload: bytes, signature_header: str, secret: str) -> bool:
-    """Verify HMAC-SHA256 signature from Langfuse (supports raw hex, sha256=<hex>, or t=<ts>,v1=<hex>)."""
-    if not signature_header or not secret:
-        return False
-
-    sig = signature_header.strip()
+def _verify_single_secret(payload: bytes, sig: str, secret: str) -> bool:
+    """Verify HMAC-SHA256 signature against a single secret string."""
     secret_bytes = secret.encode('utf-8')
 
     if 'v1=' in sig:
@@ -27,14 +23,34 @@ def _verify_langfuse_signature(payload: bytes, signature_header: str, secret: st
         v1_sig = parts.get('v1')
         if timestamp and v1_sig:
             signed_payload = f"{timestamp}.".encode('utf-8') + payload
-            expected_v1 = hmac.new(secret_bytes, signed_payload, hashlib.sha256).hexdigest()
-            return hmac.compare_digest(expected_v1, v1_sig)
+            digest = hmac.new(secret_bytes, signed_payload, hashlib.sha256).digest()
+            expected_hex = digest.hex()
+            if hmac.compare_digest(expected_hex, v1_sig):
+                return True
+            import base64
+            expected_b64 = base64.b64encode(digest).decode('ascii')
+            if hmac.compare_digest(expected_b64, v1_sig):
+                return True
 
-    if sig.startswith('sha256='):
-        sig = sig.split('=', 1)[1].strip()
-
+    raw_sig = sig.split('=', 1)[1].strip() if sig.startswith('sha256=') else sig
     expected = hmac.new(secret_bytes, payload, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, sig)
+    return hmac.compare_digest(expected, raw_sig)
+
+
+def _verify_langfuse_signature(payload: bytes, signature_header: str, secret: str) -> bool:
+    """Verify HMAC-SHA256 signature from Langfuse (supports raw hex, sha256=<hex>, or t=<ts>,v1=<hex>)."""
+    if not signature_header or not secret:
+        return False
+
+    sig = signature_header.strip()
+    if _verify_single_secret(payload, sig, secret):
+        return True
+
+    # Some Langfuse versions strip the 'lf-whsec_' display prefix before HMAC signing
+    if secret.startswith('lf-whsec_'):
+        return _verify_single_secret(payload, sig, secret[len('lf-whsec_'):])
+
+    return False
 
 
 def _handle_langfuse_webhook(target_app=None, target_key=None):
@@ -77,9 +93,17 @@ def _handle_langfuse_webhook(target_app=None, target_key=None):
                         break
 
     if not signature or not candidate_secrets:
+        current_app.logger.warning(
+            f"Langfuse webhook 401: missing signature={not signature} or secrets={not candidate_secrets} "
+            f"(key_id={target_key.id if target_key else None}, app_id={target_app.id if target_app else None})"
+        )
         return jsonify({'error': 'Unauthorized'}), 401
 
     if not any(_verify_langfuse_signature(payload, signature, s) for s in candidate_secrets):
+        current_app.logger.warning(
+            f"Langfuse webhook 401 Invalid signature: sig_header={signature[:40]}... "
+            f"payload_len={len(payload)} key_id={target_key.id if target_key else None}"
+        )
         return jsonify({'error': 'Invalid signature'}), 401
 
     data = request.get_json(silent=True)
