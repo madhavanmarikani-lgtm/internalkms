@@ -4,6 +4,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 WINDOW_DAYS = {
     '1d': 1,
@@ -24,9 +25,14 @@ def fetch_langfuse_spend(public_key: str, secret_key: str, host: str = 'https://
         return False, 'Langfuse Public Key and Secret Key are required.'
 
     base = (host or 'https://cloud.langfuse.com').strip().rstrip('/')
-    days = WINDOW_DAYS.get(window, 1)
     now = datetime.now(timezone.utc)
-    start = now - timedelta(days=days)
+    if window == '1d':
+        # Reset daily spend at midnight IST so Daily (1d) reflects today's usage cleanly
+        ist_now = now.astimezone(ZoneInfo('Asia/Kolkata'))
+        start = ist_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    else:
+        days = WINDOW_DAYS.get(window, 1)
+        start = now - timedelta(days=days)
 
     query_obj = {
         'view': 'observations',
@@ -67,3 +73,87 @@ def fetch_langfuse_spend(public_key: str, secret_key: str, host: str = 'https://
                     pass
 
     return True, {'total_cost': round(total_cost, 6), 'window': window}
+
+
+def compute_severity(key_obj, spend: float) -> str:
+    """Compute OK / WARNING / ALERT severity from a key's configured limits."""
+    if key_obj.langfuse_alert_limit is not None and spend >= key_obj.langfuse_alert_limit:
+        return 'ALERT'
+    if key_obj.langfuse_warning_limit is not None and spend >= key_obj.langfuse_warning_limit:
+        return 'WARNING'
+    return 'OK'
+
+
+def record_usage_history(key_obj, spend: float, severity: str):
+    """Upsert today's IST usage snapshot for a key into LangfuseUsageHistory."""
+    from app.extensions import db
+    from app.models import LangfuseUsageHistory
+
+    now_utc = datetime.now(timezone.utc)
+    today_ist = now_utc.astimezone(ZoneInfo('Asia/Kolkata')).date()
+    window = key_obj.langfuse_window or '1d'
+
+    row = LangfuseUsageHistory.query.filter_by(
+        key_id=key_obj.id,
+        usage_date=today_ist,
+        window=window,
+    ).first()
+
+    if not row:
+        row = LangfuseUsageHistory(
+            key_id=key_obj.id,
+            application_id=key_obj.application_id,
+            usage_date=today_ist,
+            window=window,
+        )
+        db.session.add(row)
+
+    row.spend = round(float(spend), 6)
+    row.warning_limit = key_obj.langfuse_warning_limit
+    row.alert_limit = key_obj.langfuse_alert_limit
+    row.severity = severity
+    row.synced_at = now_utc
+    return row
+
+
+def sync_key_usage(key_obj):
+    """Sync live spend for a single key, update its status, and store daily usage history."""
+    from app.extensions import db
+
+    app_obj = key_obj.application
+    if not app_obj or not app_obj.langfuse_public_key or not app_obj.langfuse_secret_key:
+        return False, 'Langfuse Public & Secret API keys are not configured for this project.'
+
+    window = key_obj.langfuse_window or '1d'
+    ok, result = fetch_langfuse_spend(
+        public_key=app_obj.decrypted_langfuse_public_key,
+        secret_key=app_obj.decrypted_langfuse_secret_key,
+        host=app_obj.langfuse_host or 'https://cloud.langfuse.com',
+        window=window,
+    )
+    if not ok:
+        return False, result
+
+    spend = result['total_cost']
+    severity = compute_severity(key_obj, spend)
+    key_obj.langfuse_last_spend = spend
+    key_obj.langfuse_last_severity = severity
+    key_obj.langfuse_last_synced_at = datetime.now(timezone.utc)
+    record_usage_history(key_obj, spend, severity)
+    db.session.commit()
+    return True, {'spend': spend, 'severity': severity, 'window': window}
+
+
+def sync_all_langfuse_keys():
+    """Scheduled background sync for all active keys with Langfuse API credentials."""
+    from app.models import APIKeyMetadata
+
+    keys = APIKeyMetadata.query.filter(APIKeyMetadata.status != 'Revoked').all()
+    synced = 0
+    for key_obj in keys:
+        app_obj = key_obj.application
+        if app_obj and app_obj.langfuse_public_key and app_obj.langfuse_secret_key:
+            ok, _ = sync_key_usage(key_obj)
+            if ok:
+                synced += 1
+    return synced

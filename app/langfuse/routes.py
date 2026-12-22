@@ -3,10 +3,10 @@ from flask import Blueprint, current_app, flash, redirect, render_template, requ
 from flask_login import current_user, login_required
 from app.auth.decorators import admin_required
 from app.extensions import db
-from app.models import APIKeyMetadata, Application, LangfuseAlertLog
+from app.models import APIKeyMetadata, Application, LangfuseAlertLog, LangfuseUsageHistory
 from app.services.audit_service import log_audit
 from app.services.crypto_service import encrypt_value
-from app.services.langfuse_metrics_service import WINDOW_LABELS, fetch_langfuse_spend
+from app.services.langfuse_metrics_service import WINDOW_LABELS, sync_all_langfuse_keys, sync_key_usage
 
 langfuse_bp = Blueprint('langfuse', __name__, url_prefix='/langfuse')
 
@@ -82,11 +82,20 @@ def index():
     alerts = query.order_by(LangfuseAlertLog.received_at.desc()).limit(200).all()
     events = [r[0] for r in LangfuseAlertLog.query.with_entities(LangfuseAlertLog.event).distinct().all()]
 
+    history_query = LangfuseUsageHistory.query
+    if app_filter and app_filter.isdigit():
+        history_query = history_query.filter(LangfuseUsageHistory.application_id == int(app_filter))
+    usage_history = history_query.order_by(
+        LangfuseUsageHistory.usage_date.desc(),
+        LangfuseUsageHistory.synced_at.desc(),
+    ).limit(100).all()
+
     return render_template(
         'langfuse/index.html',
         key_cards=key_cards,
         applications=applications,
         alerts=alerts,
+        usage_history=usage_history,
         events=events,
         total_alerts=total_alerts,
         unack_alerts=unack_alerts,
@@ -174,33 +183,23 @@ def update_key_monitor(key_id):
 @login_required
 def sync_key_spend(key_id):
     key_obj = db.get_or_404(APIKeyMetadata, key_id)
-    app_obj = key_obj.application
-    if not app_obj or not app_obj.langfuse_public_key or not app_obj.langfuse_secret_key:
-        flash(f"Configure Langfuse Public & Secret API keys for '{key_obj.name}' first under Monitor Config.", 'warning')
-        return redirect(url_for('langfuse.index'))
-
-    ok, result = fetch_langfuse_spend(
-        public_key=app_obj.decrypted_langfuse_public_key,
-        secret_key=app_obj.decrypted_langfuse_secret_key,
-        host=app_obj.langfuse_host or 'https://cloud.langfuse.com',
-        window=key_obj.langfuse_window or '1d',
-    )
+    ok, result = sync_key_usage(key_obj)
     if not ok:
-        flash(f"Sync failed for '{key_obj.name}': {result}", 'danger')
+        flash(f"Sync failed for '{key_obj.name}': {result}", 'warning')
         return redirect(url_for('langfuse.index'))
 
-    spend = result['total_cost']
-    key_obj.langfuse_last_spend = spend
-    key_obj.langfuse_last_synced_at = datetime.now(timezone.utc)
-    if key_obj.langfuse_alert_limit is not None and spend >= key_obj.langfuse_alert_limit:
-        key_obj.langfuse_last_severity = 'ALERT'
-    elif key_obj.langfuse_warning_limit is not None and spend >= key_obj.langfuse_warning_limit:
-        key_obj.langfuse_last_severity = 'WARNING'
-    else:
-        key_obj.langfuse_last_severity = 'OK'
+    flash(
+        f"Synced '{key_obj.name}': ${result['spend']:.4f} ({WINDOW_LABELS.get(result['window'], '1d')}) — {result['severity']}.",
+        'success',
+    )
+    return redirect(url_for('langfuse.index'))
 
-    db.session.commit()
-    flash(f"Synced '{key_obj.name}': ${spend:.4f} ({WINDOW_LABELS.get(key_obj.langfuse_window or '1d', '1d')}) — {key_obj.langfuse_last_severity}.", 'success')
+
+@langfuse_bp.route('/sync-all', methods=['POST'])
+@login_required
+def sync_all_spend():
+    count = sync_all_langfuse_keys()
+    flash(f"Auto-synced live spend for {count} key(s) and updated daily usage history.", 'success' if count else 'info')
     return redirect(url_for('langfuse.index'))
 
 

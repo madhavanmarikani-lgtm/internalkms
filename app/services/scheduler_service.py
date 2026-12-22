@@ -3,6 +3,7 @@ import os
 from zoneinfo import ZoneInfo
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 
 _scheduler = None
 _shutdown_registered = False
@@ -39,11 +40,28 @@ def init_scheduler(app):
             from app.services.expiry_service import send_daily_expiry_reminders
             send_daily_expiry_reminders()
 
+    def _langfuse_sync_job():
+        with app.app_context():
+            from app.services.langfuse_metrics_service import sync_all_langfuse_keys
+            sync_all_langfuse_keys()
+
     _scheduler = BackgroundScheduler(timezone=ZoneInfo('Asia/Kolkata'))
     _scheduler.add_job(
         func=_daily_job,
         trigger=CronTrigger(hour=10, minute=30, timezone=ZoneInfo('Asia/Kolkata')),
         id='daily_1030am_ist_expiry_reminder',
+        replace_existing=True
+    )
+    _scheduler.add_job(
+        func=_langfuse_sync_job,
+        trigger=IntervalTrigger(hours=1),
+        id='hourly_langfuse_spend_sync',
+        replace_existing=True
+    )
+    _scheduler.add_job(
+        func=_langfuse_sync_job,
+        trigger=CronTrigger(hour=23, minute=55, timezone=ZoneInfo('Asia/Kolkata')),
+        id='daily_eod_langfuse_spend_snapshot',
         replace_existing=True
     )
     _scheduler.start()

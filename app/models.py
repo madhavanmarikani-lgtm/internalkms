@@ -334,3 +334,27 @@ class AIModel(db.Model):
 
     def __repr__(self):
         return f'<AIModel {self.name}>'
+
+
+class LangfuseUsageHistory(db.Model):
+    __tablename__ = 'langfuse_usage_history'
+
+    id = db.Column(db.Integer, primary_key=True)
+    key_id = db.Column(db.Integer, db.ForeignKey('api_key_metadata.id'), nullable=False, index=True)
+    application_id = db.Column(db.Integer, db.ForeignKey('applications.id'), nullable=True)
+    usage_date = db.Column(db.Date, nullable=False, index=True)
+    window = db.Column(db.String(30), nullable=False, default='1d')
+    spend = db.Column(db.Float, nullable=False, default=0.0)
+    warning_limit = db.Column(db.Float, nullable=True)
+    alert_limit = db.Column(db.Float, nullable=True)
+    severity = db.Column(db.String(20), nullable=False, default='OK')
+    synced_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    __table_args__ = (
+        db.UniqueConstraint('key_id', 'usage_date', 'window', name='uq_langfuse_usage_key_date_window'),
+    )
+
+    key_metadata = db.relationship('APIKeyMetadata', backref=db.backref('langfuse_usage_history', lazy='dynamic'))
+
+    def __repr__(self):
+        return f'<LangfuseUsageHistory key={self.key_id} date={self.usage_date} spend={self.spend}>'

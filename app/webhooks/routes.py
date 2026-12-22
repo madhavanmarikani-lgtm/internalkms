@@ -154,6 +154,9 @@ def _handle_langfuse_webhook(target_app=None, target_key=None):
                 matched_key.langfuse_alert_limit = float(str(limit).replace('$', '').replace(',', '').strip())
             except ValueError:
                 pass
+        if matched_key.langfuse_last_spend is not None:
+            from app.services.langfuse_metrics_service import record_usage_history
+            record_usage_history(matched_key, matched_key.langfuse_last_spend, parsed['severity'])
 
     success, message = send_langfuse_alert_email(data)
 
