@@ -69,6 +69,67 @@
   </div>
 </div>
 
+<!-- Provider-Wise Usage & Total Spend -->
+<div class="card card-custom p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+      <i data-lucide="cpu" class="text-primary"></i>
+      <span>Provider-Wise Usage ({{ current_month }})</span>
+    </h6>
+    <span class="badge bg-primary-subtle text-primary border font-monospace px-3 py-2" style="font-size: 0.85rem;">
+      Total Usage: {{ grand_total_spend | usd }}
+    </span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr>
+          <th>Provider</th>
+          <th>Active Keys</th>
+          <th>Synced Keys</th>
+          <th style="min-width: 140px;">Share</th>
+          <th class="text-end">Total Spend</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ps in provider_summary %}
+        <tr>
+          <td>
+            <span class="badge-provider badge-{{ ps.provider.lower().replace(' ', '-') }}">{{ ps.provider }}</span>
+          </td>
+          <td>{{ ps.key_count }}</td>
+          <td>{{ ps.synced_keys }}</td>
+          <td>
+            <div class="d-flex align-items-center gap-2">
+              <div class="progress flex-grow-1" style="height: 6px;">
+                <div class="progress-bar bg-primary" style="width: {{ ps.share_pct }}%;"></div>
+              </div>
+              <span class="text-muted font-monospace" style="min-width: 40px;">{{ ps.share_pct }}%</span>
+            </div>
+          </td>
+          <td class="text-end fw-bold font-monospace">{{ ps.total_spend | usd }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="5" class="text-center py-3 text-muted">No active providers found.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      {% if provider_summary %}
+      <tfoot class="table-light fw-bold">
+        <tr>
+          <td>Total</td>
+          <td>{{ total_keys }}</td>
+          <td>{{ total_synced_keys }}</td>
+          <td>100%</td>
+          <td class="text-end font-monospace text-primary">{{ grand_total_spend | usd }}</td>
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
 <!-- Applications Accordion (Click App to view Daily Usage, Monthly Key Spend & Rotation Date) -->
 <div class="card card-custom p-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">

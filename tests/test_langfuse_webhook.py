@@ -302,6 +302,8 @@ def test_langfuse_monitor_config_sync_and_nested_alert_payload(webhook_app, clie
     dash_res = client.get('/langfuse/dashboard')
     assert dash_res.status_code == 200
     assert b'Langfuse Usage Dashboard' in dash_res.data
+    assert b'Provider-Wise Usage' in dash_res.data
+    assert b'Total Usage: $0.002933' in dash_res.data
     assert b'Tara' in dash_res.data
     assert b'Tara_UAT' in dash_res.data
     assert b'$0.002933' in dash_res.data

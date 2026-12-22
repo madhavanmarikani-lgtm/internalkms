@@ -256,9 +256,39 @@ def dashboard():
     app_cards.sort(key=lambda x: x['total_spend'], reverse=True)
     grand_total_spend = float(grand_total_spend)
 
+    # Provider-wise monthly spend summary
+    provider_agg = {}
+    for k in active_keys:
+        prov_name = k.provider or 'Unknown'
+        p_entry = provider_agg.setdefault(prov_name, {
+            'provider': prov_name,
+            'key_count': 0,
+            'synced_keys': 0,
+            'total_spend': 0.0,
+        })
+        p_entry['key_count'] += 1
+        daily_rows = rows_by_key.get(k.id, [])
+        if daily_rows:
+            p_entry['synced_keys'] += 1
+            p_entry['total_spend'] += sum(float(r.spend or 0.0) for r in daily_rows)
+
+    provider_summary = []
+    for p_entry in provider_agg.values():
+        sp = float(p_entry['total_spend'])
+        pct = (sp / grand_total_spend * 100.0) if grand_total_spend > 0 else 0.0
+        provider_summary.append({
+            'provider': p_entry['provider'],
+            'key_count': p_entry['key_count'],
+            'synced_keys': p_entry['synced_keys'],
+            'total_spend': sp,
+            'share_pct': round(pct, 1),
+        })
+    provider_summary.sort(key=lambda x: x['total_spend'], reverse=True)
+
     return render_template(
         'langfuse/dashboard.html',
         app_cards=app_cards,
+        provider_summary=provider_summary,
         grand_total_spend=grand_total_spend,
         total_apps=len(app_cards),
         total_keys=len(active_keys),
