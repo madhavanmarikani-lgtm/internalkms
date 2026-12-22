@@ -29,8 +29,41 @@ WINDOW_LABELS = {
 }
 
 
-def fetch_langfuse_spend(public_key: str, secret_key: str, host: str = 'https://cloud.langfuse.com', window: str = '1d'):
-    """Fetch total observation cost ($) from Langfuse Public Metrics API v2 for the given window."""
+PROVIDER_MODEL_PREFIXES = {
+    'openai': ('gpt-', 'o1', 'o3', 'o4', 'text-embedding-', 'omni-moderation', 'whisper', 'tts-', 'dall-e'),
+    'google': ('gemini-', 'gemma-', 'veo-', 'lyria-', 'deep-research'),
+    'claude': ('claude-',),
+    'kling': ('kling-',),
+    'seedance': ('seedance-', 'dreamina-'),
+    'fal ai': ('fal-', 'flux'),
+}
+
+
+def _model_matches_key(model_name: str, provider: str = '', allowed_models: str = '') -> bool:
+    """Return True if a Langfuse observation's model name belongs to this key's provider or allowed_models."""
+    m = (model_name or '').strip().lower()
+    if not m:
+        return False
+
+    if allowed_models and allowed_models.strip().lower() != 'all':
+        allowed = [item.strip().lower() for item in allowed_models.split(',') if item.strip()]
+        if any(m == a or m.startswith(a) or a.startswith(m) for a in allowed):
+            return True
+
+    prefixes = PROVIDER_MODEL_PREFIXES.get((provider or '').strip().lower(), ())
+    return any(m.startswith(p) for p in prefixes)
+
+
+def fetch_langfuse_spend(
+    public_key: str,
+    secret_key: str,
+    host: str = 'https://cloud.langfuse.com',
+    window: str = '1d',
+    provider: str = '',
+    allowed_models: str = '',
+    include_unmatched: bool = True,
+):
+    """Fetch total observation cost ($) from Langfuse Public Metrics API v2, optionally filtered by provider/models."""
     if not public_key or not secret_key:
         return False, 'Langfuse Public Key and Secret Key are required.'
 
@@ -44,12 +77,16 @@ def fetch_langfuse_spend(public_key: str, secret_key: str, host: str = 'https://
         days = WINDOW_DAYS.get(window, 1)
         start = now - timedelta(days=days)
 
+    filter_by_model = bool(provider or (allowed_models and allowed_models.strip().lower() != 'all'))
     query_obj = {
         'view': 'observations',
         'metrics': [{'measure': 'totalCost', 'aggregation': 'sum'}],
         'fromTimestamp': start.strftime('%Y-%m-%dT%H:%M:%SZ'),
         'toTimestamp': now.strftime('%Y-%m-%dT%H:%M:%SZ'),
     }
+    if filter_by_model:
+        query_obj['dimensions'] = [{'field': 'providedModelName'}]
+
     url = f"{base}/api/public/v2/metrics?query={urllib.parse.quote(json.dumps(query_obj))}"
 
     creds = base64.b64encode(f"{public_key}:{secret_key}".encode('utf-8')).decode('ascii')
@@ -75,12 +112,20 @@ def fetch_langfuse_spend(public_key: str, secret_key: str, host: str = 'https://
     rows = payload.get('data') if isinstance(payload, dict) else []
     if isinstance(rows, list):
         for row in rows:
-            if isinstance(row, dict):
-                val = row.get('sum_totalCost') or row.get('totalCost_sum') or row.get('totalCost') or 0
-                try:
-                    total_cost += float(val)
-                except (TypeError, ValueError):
-                    pass
+            if not isinstance(row, dict):
+                continue
+            model_name = row.get('providedModelName') or row.get('model') or ''
+            if filter_by_model:
+                if model_name:
+                    if not _model_matches_key(model_name, provider, allowed_models):
+                        continue
+                elif not include_unmatched:
+                    continue
+            val = row.get('sum_totalCost') or row.get('totalCost_sum') or row.get('totalCost') or 0
+            try:
+                total_cost += float(val)
+            except (TypeError, ValueError):
+                pass
 
     return True, {'total_cost': float(total_cost), 'window': window}
 
@@ -127,11 +172,21 @@ def record_usage_history(key_obj, spend: float, severity: str):
 
 
 def sync_key_usage(key_obj):
-    """Sync live spend for a single key, update its status, and store daily usage history."""
+    """Sync live spend for a single key, splitting multi-LLM Langfuse projects by provider/allowed_models."""
     from app.extensions import db
+    from app.models import APIKeyMetadata
 
     if not key_obj.langfuse_public_key or not key_obj.langfuse_secret_key:
         return False, 'Langfuse Public & Secret API keys are not configured for this key.'
+
+    # Check if multiple active keys share this app+environment (multi-LLM project)
+    sibling_count = 1
+    if key_obj.application_id:
+        sibling_count = APIKeyMetadata.query.filter(
+            APIKeyMetadata.application_id == key_obj.application_id,
+            APIKeyMetadata.environment == key_obj.environment,
+            APIKeyMetadata.status != 'Revoked',
+        ).count()
 
     window = key_obj.langfuse_window or '1d'
     ok, result = fetch_langfuse_spend(
@@ -139,6 +194,9 @@ def sync_key_usage(key_obj):
         secret_key=key_obj.decrypted_langfuse_secret_key,
         host=key_obj.langfuse_host or 'https://cloud.langfuse.com',
         window=window,
+        provider=key_obj.provider or '',
+        allowed_models=key_obj.allowed_models or '',
+        include_unmatched=(sibling_count <= 1),
     )
     if not ok:
         return False, result

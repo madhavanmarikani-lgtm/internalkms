@@ -412,3 +412,35 @@ def test_admin_provider_and_model_management(webhook_app, client):
     assert form_res.status_code == 200
     assert b'Groq' in form_res.data
     assert b'llama-3.3-70b-versatile' in form_res.data
+
+
+def test_multi_llm_langfuse_spend_splitting():
+    from app.services.langfuse_metrics_service import fetch_langfuse_spend
+
+    mock_response_data = json.dumps({
+        'data': [
+            {'providedModelName': 'gpt-4o', 'sum_totalCost': 0.50},
+            {'providedModelName': 'text-embedding-3-small', 'sum_totalCost': 0.05},
+            {'providedModelName': 'gemini-2.5-flash', 'sum_totalCost': 0.25},
+            {'providedModelName': 'claude-sonnet-4-6', 'sum_totalCost': 1.10},
+        ]
+    }).encode('utf-8')
+
+    class _DummyResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return mock_response_data
+
+    with patch('urllib.request.urlopen', return_value=_DummyResp()):
+        ok1, res_openai = fetch_langfuse_spend('pk', 'sk', provider='OpenAI', include_unmatched=False)
+        ok2, res_google = fetch_langfuse_spend('pk', 'sk', provider='Google', include_unmatched=False)
+        ok3, res_claude = fetch_langfuse_spend('pk', 'sk', provider='Claude', include_unmatched=False)
+
+    assert ok1 and abs(res_openai['total_cost'] - 0.55) < 1e-9
+    assert ok2 and abs(res_google['total_cost'] - 0.25) < 1e-9
+    assert ok3 and abs(res_claude['total_cost'] - 1.10) < 1e-9
