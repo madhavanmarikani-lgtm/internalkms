@@ -32,11 +32,7 @@ def rotate_key(key_id):
     new_key_id = request.form.get('new_key_identifier', '').strip()
     reason = request.form.get('reason', 'Instant Key Rotation').strip()
     notes = request.form.get('notes', '').strip()
-    
-    if not new_key_id:
-        flash('A new Key ID is required to rotate this key.', 'danger')
-        return redirect(request.referrer or url_for('rotation.index'))
-        
+
     perform_key_rotation(key, new_key_id, current_user, reason, notes)
     
     flash(f"Key '{key.name}' rotated immediately! Status is Active and expiry reset to {key.expires_at.strftime('%Y-%m-%d')}.", 'success')
