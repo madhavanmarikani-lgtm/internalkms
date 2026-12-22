@@ -349,7 +349,13 @@ def test_admin_provider_and_model_management(webhook_app, client):
 
     add_p = client.post(
         '/admin/settings/providers/add',
-        data={'csrf_token': _extract_csrf(settings_page.data), 'provider_name': 'Groq'},
+        data={
+            'csrf_token': _extract_csrf(settings_page.data),
+            'provider_name': 'Groq',
+            'show_project_name': 'on',
+            'show_key_id': 'on',
+            'show_workspace_id': 'on',
+        },
         follow_redirects=True,
     )
     assert add_p.status_code == 200
@@ -359,7 +365,24 @@ def test_admin_provider_and_model_management(webhook_app, client):
         from app.models import AIProvider
         groq = AIProvider.query.filter_by(name='Groq').first()
         assert groq is not None
+        assert groq.show_project_name is True
+        assert groq.show_key_id is True
+        assert groq.show_workspace_id is True
         groq_id = groq.id
+
+    # Toggle provider fields
+    upd_f = client.post(
+        f'/admin/settings/providers/{groq_id}/fields',
+        data={'csrf_token': _extract_csrf(add_p.data), 'show_key_id': 'on'},
+        follow_redirects=True,
+    )
+    assert upd_f.status_code == 200
+    with webhook_app.app_context():
+        from app.models import AIProvider
+        groq = db.session.get(AIProvider, groq_id)
+        assert groq.show_project_name is False
+        assert groq.show_key_id is True
+        assert groq.show_workspace_id is False
 
     add_m = client.post(
         '/admin/settings/models/add',

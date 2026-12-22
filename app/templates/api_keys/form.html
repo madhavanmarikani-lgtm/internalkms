@@ -146,6 +146,7 @@
 
 <script>
   const PROVIDER_MODELS = {{ (provider_models_map or {}) | tojson }};
+  const PROVIDER_FIELD_CONFIG = {{ (provider_fields_map or {}) | tojson }};
 
   function syncSelectedModels() {
     const checkboxes = document.querySelectorAll('.model-checkbox:checked');
@@ -225,18 +226,10 @@
     keyIdGroup.classList.add('d-none');
     workspaceGroup.classList.add('d-none');
 
-    if (provider === 'OpenAI') {
-      projectGroup.classList.remove('d-none');
-      keyIdGroup.classList.remove('d-none');
-    } else if (provider === 'Google') {
-      projectGroup.classList.remove('d-none');
-    } else if (provider === 'Claude') {
-      keyIdGroup.classList.remove('d-none');
-      workspaceGroup.classList.remove('d-none');
-    } else {
-      // Kling, Seedance
-      projectGroup.classList.remove('d-none');
-    }
+    const cfg = PROVIDER_FIELD_CONFIG[provider] || { project: true, key_id: true, workspace: false };
+    if (cfg.project) projectGroup.classList.remove('d-none');
+    if (cfg.key_id) keyIdGroup.classList.remove('d-none');
+    if (cfg.workspace) workspaceGroup.classList.remove('d-none');
 
     populateModelsDropdown(provider, isInitial === true);
   }

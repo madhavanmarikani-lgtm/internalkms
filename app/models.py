@@ -310,6 +310,9 @@ class AIProvider(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(60), unique=True, nullable=False)
+    show_project_name = db.Column(db.Boolean, default=True, nullable=False)
+    show_key_id = db.Column(db.Boolean, default=True, nullable=False)
+    show_workspace_id = db.Column(db.Boolean, default=False, nullable=False)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 

@@ -198,11 +198,32 @@ def add_provider():
     if existing:
         flash(f"Provider '{existing.name}' already exists.", 'warning')
         return redirect(url_for('admin.settings'))
-    p = AIProvider(name=name, is_active=True)
+    p = AIProvider(
+        name=name,
+        show_project_name=bool(request.form.get('show_project_name')),
+        show_key_id=bool(request.form.get('show_key_id')),
+        show_workspace_id=bool(request.form.get('show_workspace_id')),
+        is_active=True,
+    )
     db.session.add(p)
     db.session.commit()
     log_audit('PROVIDER_ADDED', 'AIProvider', p.id, f"Added AI provider '{name}'", current_user)
     flash(f"Provider '{name}' added.", 'success')
+    return redirect(url_for('admin.settings'))
+
+
+@admin_bp.route('/settings/providers/<int:provider_id>/fields', methods=['POST'])
+@login_required
+@admin_required
+def update_provider_fields(provider_id):
+    from app.models import AIProvider
+    p = db.get_or_404(AIProvider, provider_id)
+    p.show_project_name = bool(request.form.get('show_project_name'))
+    p.show_key_id = bool(request.form.get('show_key_id'))
+    p.show_workspace_id = bool(request.form.get('show_workspace_id'))
+    db.session.commit()
+    log_audit('PROVIDER_UPDATED', 'AIProvider', p.id, f"Updated identifier fields for '{p.name}'", current_user)
+    flash(f"Identifier fields updated for '{p.name}'.", 'success')
     return redirect(url_for('admin.settings'))
 
 

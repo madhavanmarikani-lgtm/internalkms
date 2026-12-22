@@ -54,12 +54,28 @@ DEFAULT_PROVIDER_MODELS = {
 }
 
 
+DEFAULT_PROVIDER_FIELDS = {
+    'OpenAI': (True, True, False),
+    'Google': (True, False, False),
+    'Claude': (False, True, True),
+    'Kling': (True, False, False),
+    'Seedance': (True, False, False),
+}
+
+
 def ensure_default_catalog():
     """Seed default AI providers and models if ai_providers table is empty."""
     if AIProvider.query.first():
         return
     for provider_name, models in DEFAULT_PROVIDER_MODELS.items():
-        provider = AIProvider(name=provider_name, is_active=True)
+        proj, key_id, ws = DEFAULT_PROVIDER_FIELDS.get(provider_name, (True, True, False))
+        provider = AIProvider(
+            name=provider_name,
+            show_project_name=proj,
+            show_key_id=key_id,
+            show_workspace_id=ws,
+            is_active=True,
+        )
         db.session.add(provider)
         db.session.flush()
         for model_name in models:
@@ -87,3 +103,17 @@ def get_provider_models_map():
         )
         result[p.name] = [m.name for m in active_models]
     return result
+
+
+def get_provider_fields_map():
+    """Return mapping of active provider name -> identifier field visibility flags."""
+    ensure_default_catalog()
+    providers = AIProvider.query.filter_by(is_active=True).order_by(AIProvider.id.asc()).all()
+    return {
+        p.name: {
+            'project': bool(p.show_project_name),
+            'key_id': bool(p.show_key_id),
+            'workspace': bool(p.show_workspace_id),
+        }
+        for p in providers
+    }
