@@ -79,6 +79,16 @@ class Application(db.Model):
         from app.services.crypto_service import decrypt_value
         return decrypt_value(self.langfuse_secret_key)
 
+    @property
+    def decrypted_langfuse_public_key(self):
+        from app.services.crypto_service import decrypt_value
+        return decrypt_value(self.langfuse_public_key)
+
+    @property
+    def decrypted_langfuse_secret_key(self):
+        from app.services.crypto_service import decrypt_value
+        return decrypt_value(self.langfuse_secret_key)
+
     def __repr__(self):
         return f'<Application {self.name}>'
 
@@ -127,6 +137,9 @@ class APIKeyMetadata(db.Model):
     langfuse_last_severity = db.Column(db.String(20), nullable=True)
     langfuse_last_spend = db.Column(db.Float, nullable=True)
     langfuse_last_synced_at = db.Column(db.DateTime, nullable=True)
+    langfuse_public_key = db.Column(db.Text, nullable=True)
+    langfuse_secret_key = db.Column(db.Text, nullable=True)
+    langfuse_host = db.Column(db.String(255), nullable=True, default='https://cloud.langfuse.com')
     
     # Relationships
     rotations = db.relationship('KeyRotationLog', backref='key_metadata', lazy='dynamic', cascade='all, delete-orphan')
@@ -137,6 +150,16 @@ class APIKeyMetadata(db.Model):
     def decrypted_langfuse_secret(self):
         from app.services.crypto_service import decrypt_value
         return decrypt_value(self.langfuse_webhook_secret)
+
+    @property
+    def decrypted_langfuse_public_key(self):
+        from app.services.crypto_service import decrypt_value
+        return decrypt_value(self.langfuse_public_key)
+
+    @property
+    def decrypted_langfuse_secret_key(self):
+        from app.services.crypto_service import decrypt_value
+        return decrypt_value(self.langfuse_secret_key)
 
     @property
     def decrypted_langfuse_public_key(self):

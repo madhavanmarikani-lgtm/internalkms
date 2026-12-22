@@ -47,6 +47,15 @@ def ensure_schema_columns():
         if 'langfuse_last_synced_at' not in key_cols:
             db.session.execute(text('ALTER TABLE api_key_metadata ADD COLUMN langfuse_last_synced_at TIMESTAMP'))
             db.session.commit()
+        if 'langfuse_public_key' not in key_cols:
+            db.session.execute(text('ALTER TABLE api_key_metadata ADD COLUMN langfuse_public_key TEXT'))
+            db.session.commit()
+        if 'langfuse_secret_key' not in key_cols:
+            db.session.execute(text('ALTER TABLE api_key_metadata ADD COLUMN langfuse_secret_key TEXT'))
+            db.session.commit()
+        if 'langfuse_host' not in key_cols:
+            db.session.execute(text('ALTER TABLE api_key_metadata ADD COLUMN langfuse_host VARCHAR(255)'))
+            db.session.commit()
     if inspector.has_table('ai_providers'):
         prov_cols = {c['name'] for c in inspector.get_columns('ai_providers')}
         if 'show_project_name' not in prov_cols:

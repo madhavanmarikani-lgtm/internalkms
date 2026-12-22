@@ -120,15 +120,14 @@ def sync_key_usage(key_obj):
     """Sync live spend for a single key, update its status, and store daily usage history."""
     from app.extensions import db
 
-    app_obj = key_obj.application
-    if not app_obj or not app_obj.langfuse_public_key or not app_obj.langfuse_secret_key:
-        return False, 'Langfuse Public & Secret API keys are not configured for this project.'
+    if not key_obj.langfuse_public_key or not key_obj.langfuse_secret_key:
+        return False, 'Langfuse Public & Secret API keys are not configured for this key.'
 
     window = key_obj.langfuse_window or '1d'
     ok, result = fetch_langfuse_spend(
-        public_key=app_obj.decrypted_langfuse_public_key,
-        secret_key=app_obj.decrypted_langfuse_secret_key,
-        host=app_obj.langfuse_host or 'https://cloud.langfuse.com',
+        public_key=key_obj.decrypted_langfuse_public_key,
+        secret_key=key_obj.decrypted_langfuse_secret_key,
+        host=key_obj.langfuse_host or 'https://cloud.langfuse.com',
         window=window,
     )
     if not ok:
@@ -151,8 +150,7 @@ def sync_all_langfuse_keys():
     keys = APIKeyMetadata.query.filter(APIKeyMetadata.status != 'Revoked').all()
     synced = 0
     for key_obj in keys:
-        app_obj = key_obj.application
-        if app_obj and app_obj.langfuse_public_key and app_obj.langfuse_secret_key:
+        if key_obj.langfuse_public_key and key_obj.langfuse_secret_key:
             ok, _ = sync_key_usage(key_obj)
             if ok:
                 synced += 1

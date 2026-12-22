@@ -58,7 +58,7 @@ def index():
         key_unack = k.langfuse_alerts.filter_by(is_acknowledged=False).count()
         has_custom = bool(k.langfuse_webhook_secret)
         has_app_secret = bool(k.application and k.application.langfuse_webhook_secret)
-        has_api_creds = bool(k.application and k.application.langfuse_public_key and k.application.langfuse_secret_key)
+        has_api_creds = bool(k.langfuse_public_key and k.langfuse_secret_key)
         key_cards.append({
             'key': k,
             'webhook_url': f"{base_url}/webhooks/langfuse/key/{k.id}",
@@ -218,16 +218,15 @@ def update_key_monitor(key_id):
     window = request.form.get('langfuse_window', '1d').strip()
     key_obj.langfuse_window = window if window in WINDOW_LABELS else '1d'
 
-    if key_obj.application:
-        pk = request.form.get('langfuse_public_key', '').strip()
-        sk = request.form.get('langfuse_secret_key', '').strip()
-        host = request.form.get('langfuse_host', '').strip()
-        if pk:
-            key_obj.application.langfuse_public_key = encrypt_value(pk)
-        if sk:
-            key_obj.application.langfuse_secret_key = encrypt_value(sk)
-        if host:
-            key_obj.application.langfuse_host = host
+    pk = request.form.get('langfuse_public_key', '').strip()
+    sk = request.form.get('langfuse_secret_key', '').strip()
+    host = request.form.get('langfuse_host', '').strip()
+    if pk:
+        key_obj.langfuse_public_key = encrypt_value(pk)
+    if sk:
+        key_obj.langfuse_secret_key = encrypt_value(sk)
+    if host:
+        key_obj.langfuse_host = host
 
     db.session.commit()
     log_audit(

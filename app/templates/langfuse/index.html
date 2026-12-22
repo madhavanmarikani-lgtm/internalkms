@@ -278,24 +278,22 @@
                         </select>
                       </div>
                     </div>
-                    {% if k.application %}
                     <hr class="my-2">
                     <div class="small fw-semibold text-primary mb-2">Optional: Langfuse Project API Keys (for Live Spend Sync)</div>
                     <div class="mb-2">
                       <label class="form-label small">Langfuse Host</label>
-                      <input type="url" class="form-control form-control-sm font-monospace" name="langfuse_host" value="{{ k.application.langfuse_host or 'https://cloud.langfuse.com' }}">
+                      <input type="url" class="form-control form-control-sm font-monospace" name="langfuse_host" value="{{ k.langfuse_host or 'https://cloud.langfuse.com' }}">
                     </div>
                     <div class="row g-2">
                       <div class="col-md-6">
                         <label class="form-label small">Public Key (pk-lf-...)</label>
-                        <input type="password" class="form-control form-control-sm font-monospace" name="langfuse_public_key" placeholder="{{ 'Saved (leave blank to keep)' if k.application.langfuse_public_key else 'pk-lf-...' }}">
+                        <input type="password" class="form-control form-control-sm font-monospace" name="langfuse_public_key" placeholder="{{ 'Saved (leave blank to keep)' if k.langfuse_public_key else 'pk-lf-...' }}">
                       </div>
                       <div class="col-md-6">
                         <label class="form-label small">Secret Key (sk-lf-...)</label>
-                        <input type="password" class="form-control form-control-sm font-monospace" name="langfuse_secret_key" placeholder="{{ 'Saved (leave blank to keep)' if k.application.langfuse_secret_key else 'sk-lf-...' }}">
+                        <input type="password" class="form-control form-control-sm font-monospace" name="langfuse_secret_key" placeholder="{{ 'Saved (leave blank to keep)' if k.langfuse_secret_key else 'sk-lf-...' }}">
                       </div>
                     </div>
-                    {% endif %}
                   </div>
                   <div class="modal-footer border-top">
                     <button type="button" class="btn btn-sm btn-light border" data-bs-dismiss="modal">Cancel</button>
