@@ -6,7 +6,13 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
   <div>
-    <h3 class="fw-bold mb-1 editorial-title">Langfuse Alerts</h3>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+      <h3 class="fw-bold mb-0 editorial-title">Langfuse Alerts</h3>
+      <a href="{{ url_for('langfuse.dashboard') }}" class="btn btn-sm btn-outline-primary py-0 px-2 d-inline-flex align-items-center gap-1">
+        <i data-lucide="bar-chart-3" style="width: 13px; height: 13px;"></i>
+        <span>Usage Dashboard</span>
+      </a>
+    </div>
     <p class="text-muted small mb-0">Per-key Langfuse webhook endpoints (UAT &amp; Production), encrypted secrets, and live usage/cost alerts.</p>
   </div>
   <div class="d-flex flex-column align-items-md-end gap-1">

@@ -111,7 +111,13 @@
         </a>
       </li>
       <li>
-        <a href="{{ url_for('langfuse.index') }}" class="nav-item-link {% if request.endpoint and request.endpoint.startswith('langfuse.') %}active{% endif %}">
+        <a href="{{ url_for('langfuse.dashboard') }}" class="nav-item-link {% if request.endpoint == 'langfuse.dashboard' %}active{% endif %}">
+          <i data-lucide="bar-chart-3"></i>
+          <span>Langfuse Usage</span>
+        </a>
+      </li>
+      <li>
+        <a href="{{ url_for('langfuse.index') }}" class="nav-item-link {% if request.endpoint == 'langfuse.index' %}active{% endif %}">
           <i data-lucide="webhook"></i>
           <span>Langfuse Alerts</span>
           {% if global_unack_langfuse and global_unack_langfuse > 0 %}

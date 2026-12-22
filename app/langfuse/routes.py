@@ -174,6 +174,100 @@ def index():
     )
 
 
+@langfuse_bp.route('/dashboard', methods=['GET'])
+@login_required
+def dashboard():
+    now = datetime.now(timezone.utc)
+    ist_today = now.astimezone(ZoneInfo('Asia/Kolkata')).date()
+    default_month = ist_today.strftime('%Y-%m')
+    month_filter = request.args.get('month', default_month).strip() or default_month
+    try:
+        sel_year, sel_month = map(int, month_filter.split('-'))
+        month_start = date(sel_year, sel_month, 1)
+    except (ValueError, TypeError):
+        month_filter = default_month
+        sel_year, sel_month = ist_today.year, ist_today.month
+        month_start = date(sel_year, sel_month, 1)
+    next_month_start = date(sel_year + 1, 1, 1) if sel_month == 12 else date(sel_year, sel_month + 1, 1)
+
+    all_dates = [r[0] for r in LangfuseUsageHistory.query.with_entities(LangfuseUsageHistory.usage_date).distinct().all()]
+    month_set = {d.strftime('%Y-%m') for d in all_dates if d}
+    month_set.add(default_month)
+    month_set.add(month_filter)
+    available_months = sorted(month_set, reverse=True)
+
+    applications = Application.query.order_by(Application.name.asc()).all()
+    active_keys = APIKeyMetadata.query.filter(APIKeyMetadata.status != 'Revoked').order_by(APIKeyMetadata.name.asc()).all()
+
+    month_rows = (
+        LangfuseUsageHistory.query
+        .filter(
+            LangfuseUsageHistory.window == '1d',
+            LangfuseUsageHistory.usage_date >= month_start,
+            LangfuseUsageHistory.usage_date < next_month_start,
+        )
+        .order_by(LangfuseUsageHistory.usage_date.desc())
+        .all()
+    )
+
+    rows_by_key = {}
+    for row in month_rows:
+        rows_by_key.setdefault(row.key_id, []).append(row)
+
+    keys_by_app = {}
+    for k in active_keys:
+        keys_by_app.setdefault(k.application_id, []).append(k)
+
+    app_cards = []
+    grand_total_spend = 0.0
+    total_synced_keys = 0
+
+    for app_obj in applications:
+        app_keys = keys_by_app.get(app_obj.id, [])
+        if not app_keys:
+            continue
+        key_items = []
+        app_total_spend = 0.0
+        for k in app_keys:
+            daily_rows = rows_by_key.get(k.id, [])
+            key_monthly_spend = round(sum(float(r.spend or 0.0) for r in daily_rows), 6)
+            app_total_spend += key_monthly_spend
+            if daily_rows:
+                total_synced_keys += 1
+            key_items.append({
+                'key': k,
+                'monthly_spend': key_monthly_spend,
+                'days_tracked': len(daily_rows),
+                'daily_rows': daily_rows,
+                'last_rotated': k.last_rotated_at.strftime('%Y-%m-%d') if k.last_rotated_at else 'Never',
+                'expires_at': k.expires_at.strftime('%Y-%m-%d') if k.expires_at else '—',
+                'days_left': k.days_until_expiry,
+            })
+
+        app_total_spend = round(app_total_spend, 6)
+        grand_total_spend += app_total_spend
+        app_cards.append({
+            'app': app_obj,
+            'total_spend': app_total_spend,
+            'key_items': key_items,
+            'key_count': len(key_items),
+        })
+
+    app_cards.sort(key=lambda x: x['total_spend'], reverse=True)
+    grand_total_spend = round(grand_total_spend, 6)
+
+    return render_template(
+        'langfuse/dashboard.html',
+        app_cards=app_cards,
+        grand_total_spend=grand_total_spend,
+        total_apps=len(app_cards),
+        total_keys=len(active_keys),
+        total_synced_keys=total_synced_keys,
+        available_months=available_months,
+        current_month=month_filter,
+    )
+
+
 @langfuse_bp.route('/keys/<int:key_id>/secret', methods=['POST'])
 @login_required
 @admin_required

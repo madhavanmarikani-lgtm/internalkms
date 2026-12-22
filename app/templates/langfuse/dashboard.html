@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block title %}Langfuse Usage Dashboard{% endblock %}
+{% block page_title %}Langfuse Usage &amp; Spend Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1 editorial-title">Langfuse Usage Dashboard</h3>
+    <p class="text-muted small mb-0">Application-wise monthly spend, daily usage breakdown, and key rotation status.</p>
+  </div>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <form method="GET" action="{{ url_for('langfuse.dashboard') }}" class="d-inline-flex align-items-center gap-2">
+      <label class="small text-muted fw-medium mb-0">Month:</label>
+      <select name="month" class="form-select form-select-sm" onchange="this.form.submit()">
+        {% for m in available_months %}
+        <option value="{{ m }}" {% if current_month == m %}selected{% endif %}>{{ m }}</option>
+        {% endfor %}
+      </select>
+    </form>
+    <a href="{{ url_for('langfuse.index') }}" class="btn btn-sm btn-light border d-inline-flex align-items-center gap-1">
+      <i data-lucide="webhook" style="width: 14px; height: 14px;"></i>
+      <span>Alerts &amp; Webhooks</span>
+    </a>
+  </div>
+</div>
+
+<!-- KPI Summary Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-card-olive h-100">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="small fw-semibold text-muted">Total Spend ({{ current_month }})</span>
+        <i data-lucide="dollar-sign" class="text-primary"></i>
+      </div>
+      <div class="h3 fw-bold mb-0 font-monospace">${{ '%.4f'|format(grand_total_spend) }}</div>
+      <div class="small text-muted mt-1">Across all Daily (1d) synced keys</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-card-blue h-100">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="small fw-semibold text-muted">Applications</span>
+        <i data-lucide="layers" class="text-primary"></i>
+      </div>
+      <div class="h3 fw-bold mb-0">{{ total_apps }}</div>
+      <div class="small text-muted mt-1">Active applications tracked</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-card-emerald h-100">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="small fw-semibold text-muted">Synced Keys ({{ current_month }})</span>
+        <i data-lucide="activity" class="text-success"></i>
+      </div>
+      <div class="h3 fw-bold mb-0">{{ total_synced_keys }} / {{ total_keys }}</div>
+      <div class="small text-muted mt-1">Keys with daily history this month</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-card-amber h-100">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="small fw-semibold text-muted">Auto-Sync</span>
+        <i data-lucide="clock" class="text-warning"></i>
+      </div>
+      <div class="h4 fw-bold mb-0">Hourly</div>
+      <div class="small text-muted mt-1">+ Daily EOD snapshot at 23:55 IST</div>
+    </div>
+  </div>
+</div>
+
+<!-- Applications Accordion (Click App to view Daily Usage, Monthly Key Spend & Rotation Date) -->
+<div class="card card-custom p-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+      <i data-lucide="bar-chart-3" class="text-primary"></i>
+      <span>Application Spend Breakdown ({{ current_month }})</span>
+    </h6>
+    <span class="small text-muted">Click any application below to expand key-level monthly spend, rotation date &amp; daily usage</span>
+  </div>
+
+  <div class="accordion" id="langfuseAppAccordion">
+    {% for item in app_cards %}
+    {% set app_obj = item.app %}
+    <div class="accordion-item mb-2 border rounded overflow-hidden">
+      <h2 class="accordion-header" id="appHeading{{ app_obj.id }}">
+        <button class="accordion-button {% if not loop.first %}collapsed{% endif %} py-3 bg-white" type="button" data-bs-toggle="collapse" data-bs-target="#appCollapse{{ app_obj.id }}" aria-expanded="{{ 'true' if loop.first else 'false' }}">
+          <div class="d-flex flex-wrap justify-content-between align-items-center w-100 pe-3 gap-2">
+            <div class="d-flex align-items-center gap-2">
+              <span class="fw-bold text-dark">{{ app_obj.name }}</span>
+              <span class="badge bg-light text-muted border">{{ item.key_count }} {{ 'Key' if item.key_count == 1 else 'Keys' }}</span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              <span class="small text-muted">Monthly Spend:</span>
+              <span class="badge {% if item.total_spend > 0 %}bg-primary-subtle text-primary border border-primary-subtle{% else %}bg-light text-muted border{% endif %} font-monospace px-2 py-1" style="font-size: 0.82rem;">
+                ${{ '%.4f'|format(item.total_spend) }}
+              </span>
+            </div>
+          </div>
+        </button>
+      </h2>
+      <div id="appCollapse{{ app_obj.id }}" class="accordion-collapse collapse {% if loop.first %}show{% endif %}" data-bs-parent="#langfuseAppAccordion">
+        <div class="accordion-body bg-light p-3">
+          {% for ki in item.key_items %}
+          {% set k = ki.key %}
+          <div class="card border shadow-none mb-3">
+            <div class="card-body p-3">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <a href="{{ url_for('api_keys.detail', key_id=k.id) }}" class="fw-bold text-dark text-decoration-none">{{ k.name }}</a>
+                  <span class="badge {% if k.environment == 'Production' %}badge-soft-danger{% else %}badge-soft-warning{% endif %}">{{ k.environment }}</span>
+                  <span class="badge-provider badge-{{ k.provider.lower().replace(' ', '-') }}">{{ k.provider }}</span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-3 small">
+                  <div>
+                    <span class="text-muted">Monthly Spend:</span>
+                    <strong class="font-monospace text-primary">${{ '%.4f'|format(ki.monthly_spend) }}</strong>
+                  </div>
+                  <div>
+                    <span class="text-muted">Last Rotated:</span>
+                    <strong class="font-monospace text-dark">{{ ki.last_rotated }}</strong>
+                  </div>
+                  <div>
+                    <span class="text-muted">Expires:</span>
+                    <span class="font-monospace {% if ki.days_left is not none and ki.days_left <= 7 %}text-danger fw-bold{% else %}text-dark{% endif %}">
+                      {{ ki.expires_at }}{% if ki.days_left is not none %} ({{ ki.days_left }}d){% endif %}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {% if ki.daily_rows %}
+              <div class="table-responsive mt-2">
+                <table class="table table-sm table-bordered bg-white align-middle mb-0 small">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Date (IST)</th>
+                      <th>Daily Spend</th>
+                      <th>Alert Limit</th>
+                      <th>Status</th>
+                      <th>Synced At (UTC)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for dr in ki.daily_rows %}
+                    <tr>
+                      <td class="fw-medium text-nowrap">{{ dr.usage_date.strftime('%Y-%m-%d') }}</td>
+                      <td class="fw-bold font-monospace">${{ '%.4f'|format(dr.spend) }}</td>
+                      <td class="font-monospace">{{ ('$%.2f'|format(dr.alert_limit)) if dr.alert_limit is not none else '—' }}</td>
+                      <td>
+                        <span class="badge {% if dr.severity == 'ALERT' %}bg-danger{% elif dr.severity == 'WARNING' %}bg-warning text-dark{% else %}bg-success{% endif %}">{{ dr.severity }}</span>
+                      </td>
+                      <td class="text-muted text-nowrap">{{ dr.synced_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              {% else %}
+              <div class="small text-muted fst-italic mt-1">
+                No Daily (1d) usage synced for {{ current_month }} yet. Configure <code>pk-lf</code>/<code>sk-lf</code> in <a href="{{ url_for('langfuse.index') }}">Langfuse Alerts</a> to track daily spend.
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    {% else %}
+    <div class="text-center py-5 text-muted">No applications or keys found.</div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

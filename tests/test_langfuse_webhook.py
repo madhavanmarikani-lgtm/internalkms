@@ -299,6 +299,15 @@ def test_langfuse_monitor_config_sync_and_nested_alert_payload(webhook_app, clie
     assert b'Monthly Spend Summary' in sync_res.data
     assert b'Total: $1.2500' in sync_res.data
 
+    # Verify /langfuse/dashboard renders app accordion, monthly key spend, rotation date, and daily breakdown
+    dash_res = client.get('/langfuse/dashboard')
+    assert dash_res.status_code == 200
+    assert b'Langfuse Usage Dashboard' in dash_res.data
+    assert b'Tara' in dash_res.data
+    assert b'Tara_UAT' in dash_res.data
+    assert b'$1.2500' in dash_res.data
+    assert b'Last Rotated:' in dash_res.data
+
     with webhook_app.app_context():
         from app.models import LangfuseUsageHistory
         hist = LangfuseUsageHistory.query.filter_by(key_id=key_id).first()
