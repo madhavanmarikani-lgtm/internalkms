@@ -40,7 +40,7 @@
         </div>
       </div>
       <div class="fs-2 fw-bold lh-1 mb-1 editorial-title">{{ configured_keys }} / {{ total_keys }}</div>
-      <div class="small text-muted">Active keys ready for webhooks</div>
+      <div class="small text-muted">API-synced or webhook-ready keys</div>
     </div>
   </div>
 
@@ -137,7 +137,7 @@
     </h6>
     <div class="d-flex flex-wrap align-items-center gap-2">
       <span class="small text-muted">
-        Auto-sync: <span class="badge badge-soft-info">Every 10 mins + 23:55 IST</span> &bull;
+        Auto-sync: <span class="badge bg-primary-subtle text-primary border">Every 10 mins + 23:55 IST</span> &bull;
         Global fallback secret (<code>LANGFUSE_WEBHOOK_SECRET</code>):
         {% if global_secret_set %}
           <span class="badge badge-soft-success">Configured</span>

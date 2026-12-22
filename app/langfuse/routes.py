@@ -46,7 +46,8 @@ def index():
     configured_keys = sum(
         1
         for k in active_keys
-        if k.langfuse_webhook_secret
+        if (k.langfuse_public_key and k.langfuse_secret_key)
+        or k.langfuse_webhook_secret
         or (k.application and k.application.langfuse_webhook_secret)
         or global_secret_set
     )
