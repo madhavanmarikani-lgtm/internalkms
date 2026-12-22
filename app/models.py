@@ -57,7 +57,6 @@ class Application(db.Model):
     langfuse_public_key = db.Column(db.Text, nullable=True)
     langfuse_secret_key = db.Column(db.Text, nullable=True)
     langfuse_host = db.Column(db.String(255), nullable=True, default='https://cloud.langfuse.com')
-    langfuse_alerts_enabled = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
     
