@@ -157,7 +157,7 @@
                     {% for m in p.models %}
                     <form method="POST" action="{{ url_for('admin.delete_model', model_id=m.id) }}" class="d-inline">
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                      <span class="badge bg-light text-dark border d-inline-flex align-items-center gap-1 py-1 px-2">
+                      <span class="badge bg-light text-dark border d-inline-flex align-items-center gap-1 py-1 px-2 text-break">
                         <span class="font-monospace">{{ m.name }}</span>
                         <button type="submit" class="btn-close" style="font-size:0.55rem;" title="Remove model" onclick="return confirm('Remove model {{ m.name }}?')"></button>
                       </span>

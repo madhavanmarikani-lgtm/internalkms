@@ -15,8 +15,8 @@
     </div>
     <p class="text-muted small mb-0">Per-key Langfuse webhook endpoints (UAT &amp; Production), encrypted secrets, and live usage/cost alerts.</p>
   </div>
-  <div class="d-flex flex-column align-items-md-end gap-1">
-    <div class="input-group input-group-sm" style="max-width: 360px;">
+  <div class="d-flex flex-column align-items-md-end gap-1 w-100" style="max-width: 380px;">
+    <div class="input-group input-group-sm w-100">
       <span class="input-group-text bg-white text-muted">Global URL</span>
       <input type="text" class="form-control bg-white font-monospace" value="{{ generic_webhook_url }}" readonly>
       <button type="button" class="btn btn-light border copy-btn" data-copy="{{ generic_webhook_url }}" title="Copy Global Webhook URL">
@@ -87,7 +87,7 @@
 <!-- Filter Bar -->
 <div class="card card-custom p-3 mb-4">
   <form method="GET" action="{{ url_for('langfuse.index') }}" class="row g-2 align-items-end">
-    <div class="col-md-3">
+    <div class="col-sm-6 col-md-3">
       <label class="form-label small fw-medium text-muted mb-1">Application</label>
       <select name="application_id" class="form-select form-select-sm" onchange="this.form.submit()">
         <option value="">All Applications</option>
@@ -96,7 +96,7 @@
         {% endfor %}
       </select>
     </div>
-    <div class="col-md-2">
+    <div class="col-sm-6 col-md-2">
       <label class="form-label small fw-medium text-muted mb-1">Environment</label>
       <select name="environment" class="form-select form-select-sm" onchange="this.form.submit()">
         <option value="">All Environments</option>
@@ -104,7 +104,7 @@
         <option value="UAT" {% if current_env == 'UAT' %}selected{% endif %}>UAT</option>
       </select>
     </div>
-    <div class="col-md-3">
+    <div class="col-sm-6 col-md-3">
       <label class="form-label small fw-medium text-muted mb-1">Event</label>
       <select name="event" class="form-select form-select-sm" onchange="this.form.submit()">
         <option value="">All Events</option>
@@ -113,7 +113,7 @@
         {% endfor %}
       </select>
     </div>
-    <div class="col-md-2">
+    <div class="col-sm-6 col-md-2">
       <label class="form-label small fw-medium text-muted mb-1">Status</label>
       <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
         <option value="all" {% if current_status == 'all' %}selected{% endif %}>All Alerts</option>

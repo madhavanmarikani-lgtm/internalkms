@@ -111,7 +111,7 @@
                   <span class="badge {% if k.environment == 'Production' %}badge-soft-danger{% else %}badge-soft-warning{% endif %}">{{ k.environment }}</span>
                   <span class="badge-provider badge-{{ k.provider.lower().replace(' ', '-') }}">{{ k.provider }}</span>
                 </div>
-                <div class="d-flex flex-wrap align-items-center gap-3 small">
+                <div class="d-flex flex-wrap align-items-center gap-2 gap-sm-3 small">
                   <div>
                     <span class="text-muted">Monthly Spend:</span>
                     <strong class="font-monospace text-primary">{{ ki.monthly_spend | usd }}</strong>
