@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from app.auth.decorators import admin_required
@@ -90,12 +91,73 @@ def index():
         LangfuseUsageHistory.synced_at.desc(),
     ).limit(100).all()
 
+    # Monthly spend calculation from Daily (1d) usage history
+    ist_today = now.astimezone(ZoneInfo('Asia/Kolkata')).date()
+    default_month = ist_today.strftime('%Y-%m')
+    month_filter = request.args.get('month', default_month).strip() or default_month
+    try:
+        sel_year, sel_month = map(int, month_filter.split('-'))
+        month_start = date(sel_year, sel_month, 1)
+    except (ValueError, TypeError):
+        month_filter = default_month
+        sel_year, sel_month = ist_today.year, ist_today.month
+        month_start = date(sel_year, sel_month, 1)
+    next_month_start = date(sel_year + 1, 1, 1) if sel_month == 12 else date(sel_year, sel_month + 1, 1)
+
+    all_dates = [r[0] for r in LangfuseUsageHistory.query.with_entities(LangfuseUsageHistory.usage_date).distinct().all()]
+    month_set = {d.strftime('%Y-%m') for d in all_dates if d}
+    month_set.add(default_month)
+    month_set.add(month_filter)
+    available_months = sorted(month_set, reverse=True)
+
+    month_rows = (
+        LangfuseUsageHistory.query
+        .filter(
+            LangfuseUsageHistory.window == '1d',
+            LangfuseUsageHistory.usage_date >= month_start,
+            LangfuseUsageHistory.usage_date < next_month_start,
+        )
+    )
+    if app_filter and app_filter.isdigit():
+        month_rows = month_rows.filter(LangfuseUsageHistory.application_id == int(app_filter))
+
+    monthly_agg = {}
+    for row in month_rows.all():
+        if env_filter and row.key_metadata and row.key_metadata.environment != env_filter:
+            continue
+        entry = monthly_agg.setdefault(row.key_id, {
+            'key': row.key_metadata,
+            'key_id': row.key_id,
+            'days': set(),
+            'total_spend': 0.0,
+        })
+        entry['days'].add(row.usage_date)
+        entry['total_spend'] += float(row.spend or 0.0)
+
+    monthly_summary = []
+    for entry in monthly_agg.values():
+        days_count = len(entry['days'])
+        total_sp = round(entry['total_spend'], 6)
+        monthly_summary.append({
+            'key': entry['key'],
+            'key_id': entry['key_id'],
+            'days_tracked': days_count,
+            'total_spend': total_sp,
+            'avg_daily': round(total_sp / days_count, 6) if days_count else 0.0,
+        })
+    monthly_summary.sort(key=lambda x: x['total_spend'], reverse=True)
+    monthly_total_spend = round(sum(item['total_spend'] for item in monthly_summary), 6)
+
     return render_template(
         'langfuse/index.html',
         key_cards=key_cards,
         applications=applications,
         alerts=alerts,
         usage_history=usage_history,
+        monthly_summary=monthly_summary,
+        monthly_total_spend=monthly_total_spend,
+        available_months=available_months,
+        current_month=month_filter,
         events=events,
         total_alerts=total_alerts,
         unack_alerts=unack_alerts,

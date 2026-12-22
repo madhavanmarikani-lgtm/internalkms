@@ -296,6 +296,8 @@ def test_langfuse_monitor_config_sync_and_nested_alert_payload(webhook_app, clie
     assert b'$1.2500' in sync_res.data
     assert b'WARNING' in sync_res.data
     assert b'Daily Usage History' in sync_res.data
+    assert b'Monthly Spend Summary' in sync_res.data
+    assert b'Total: $1.2500' in sync_res.data
 
     with webhook_app.app_context():
         from app.models import LangfuseUsageHistory
