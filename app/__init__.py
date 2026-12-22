@@ -56,6 +56,9 @@ def ensure_schema_columns():
         if 'langfuse_host' not in key_cols:
             db.session.execute(text('ALTER TABLE api_key_metadata ADD COLUMN langfuse_host VARCHAR(255)'))
             db.session.commit()
+        if 'langfuse_alerts_enabled' not in key_cols:
+            db.session.execute(text('ALTER TABLE api_key_metadata ADD COLUMN langfuse_alerts_enabled BOOLEAN NOT NULL DEFAULT TRUE'))
+            db.session.commit()
     if inspector.has_table('ai_providers'):
         prov_cols = {c['name'] for c in inspector.get_columns('ai_providers')}
         if 'show_project_name' not in prov_cols:

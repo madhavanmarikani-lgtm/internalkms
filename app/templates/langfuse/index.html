@@ -137,7 +137,7 @@
     </h6>
     <div class="d-flex flex-wrap align-items-center gap-2">
       <span class="small text-muted">
-        Auto-sync: <span class="badge badge-soft-info">Hourly + 23:55 IST</span> &bull;
+        Auto-sync: <span class="badge badge-soft-info">Every 10 mins + 23:55 IST</span> &bull;
         Global fallback secret (<code>LANGFUSE_WEBHOOK_SECRET</code>):
         {% if global_secret_set %}
           <span class="badge badge-soft-success">Configured</span>
@@ -177,18 +177,11 @@
             </div>
             {% if item.unack_count > 0 %}
               <span class="badge bg-danger flex-shrink-0">{{ item.unack_count }} Open</span>
-            {% elif item.has_any_secret %}
-              <span class="badge badge-soft-success flex-shrink-0">Ready</span>
+            {% elif item.has_api_creds or item.has_any_secret %}
+              <span class="badge badge-soft-success flex-shrink-0">Active</span>
             {% else %}
-              <span class="badge badge-soft-warning flex-shrink-0">Secret Needed</span>
+              <span class="badge badge-soft-slate flex-shrink-0">Setup Needed</span>
             {% endif %}
-          </div>
-
-          <div class="input-group input-group-sm mb-2">
-            <input type="text" class="form-control font-monospace bg-white" value="{{ item.webhook_url }}" readonly style="font-size: 0.74rem;">
-            <button type="button" class="btn btn-light border copy-btn" data-copy="{{ item.webhook_url }}" title="Copy Key Webhook URL">
-              <i data-lucide="copy" style="width: 13px; height: 13px;"></i>
-            </button>
           </div>
 
           <!-- Monitor Limit & Frequency Summary -->
@@ -215,21 +208,30 @@
                 <div class="progress-bar {% if pct >= 100 %}bg-danger{% elif pct >= 50 %}bg-warning{% else %}bg-success{% endif %}" style="width: {{ [pct, 100]|min }}%;"></div>
               </div>
               {% endif %}
+            {% else %}
+              <div class="text-muted" style="font-size: 0.7rem;">
+                {% if item.has_api_creds %}
+                  Ready to sync live spend
+                {% else %}
+                  Click <strong>Configure</strong> to add Langfuse API keys &amp; limits
+                {% endif %}
+              </div>
             {% endif %}
           </div>
         </div>
 
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 pt-2 border-top mt-1">
-          <div class="small text-muted" style="font-size: 0.72rem;">
-            {% if item.has_custom_secret %}
-              <span class="text-success fw-medium">Custom secret set</span>
-            {% elif global_secret_set %}
-              <span>Global secret</span>
+          <div class="small text-muted" style="font-size: 0.71rem;">
+            {% if k.langfuse_alerts_enabled %}
+              <span class="text-success fw-medium">Auto-Alerts On</span>
             {% else %}
-              <span class="text-warning fw-medium">No secret</span>
+              <span>Alerts Paused</span>
             {% endif %}
-            {% if item.latest_alert %}
-              &bull; {{ item.latest_alert.received_at.strftime('%m-%d %H:%M') }}
+            {% if item.has_custom_secret %}
+              &bull; <span class="text-muted">Custom secret set</span>
+            {% endif %}
+            {% if k.langfuse_last_synced_at %}
+              &bull; {{ k.langfuse_last_synced_at.strftime('%m-%d %H:%M') }}
             {% endif %}
           </div>
           <div class="d-flex gap-1">
@@ -243,13 +245,12 @@
             </form>
             {% endif %}
             {% if current_user.is_admin %}
-            <button type="button" class="btn btn-sm btn-light border py-0 px-2" data-bs-toggle="modal" data-bs-target="#keyMonitorModal{{ k.id }}" title="Configure Limit & Frequency">
+            <button type="button" class="btn btn-sm btn-light border py-0 px-2" data-bs-toggle="modal" data-bs-target="#keyMonitorModal{{ k.id }}" title="Configure API Keys, Limits &amp; Alerts">
               <i data-lucide="sliders-horizontal" style="width: 11px; height: 11px;"></i>
-              <span class="small">Limit</span>
+              <span class="small">Configure</span>
             </button>
-            <button type="button" class="btn btn-sm btn-light border py-0 px-2" data-bs-toggle="modal" data-bs-target="#keySecretModal{{ k.id }}">
-              <i data-lucide="key" style="width: 11px; height: 11px;"></i>
-              <span class="small">{{ 'Edit' if item.has_custom_secret else 'Set' }} Secret</span>
+            <button type="button" class="btn btn-sm btn-light border py-0 px-2" data-bs-toggle="modal" data-bs-target="#keySecretModal{{ k.id }}" title="Optional Webhook URL &amp; Secret">
+              <i data-lucide="webhook" style="width: 11px; height: 11px;"></i>
             </button>
             {% endif %}
           </div>
@@ -300,6 +301,10 @@
                         <input type="password" class="form-control form-control-sm font-monospace" name="langfuse_secret_key" placeholder="{{ 'Saved (leave blank to keep)' if k.langfuse_secret_key else 'sk-lf-...' }}">
                       </div>
                     </div>
+                    <div class="form-check form-switch mt-3">
+                      <input class="form-check-input" type="checkbox" id="alertsEnabled{{ k.id }}" name="langfuse_alerts_enabled" {% if k.langfuse_alerts_enabled %}checked{% endif %}>
+                      <label class="form-check-label small fw-semibold" for="alertsEnabled{{ k.id }}">Enable Automatic Email Alerts (when spend hits Warning / Alert limit)</label>
+                    </div>
                   </div>
                   <div class="modal-footer border-top">
                     <button type="button" class="btn btn-sm btn-light border" data-bs-dismiss="modal">Cancel</button>
@@ -320,11 +325,20 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                   </div>
                   <div class="modal-body">
+                    <div class="mb-3">
+                      <label class="form-label small fw-semibold">Key Webhook URL (Optional)</label>
+                      <div class="input-group input-group-sm">
+                        <input type="text" class="form-control font-monospace bg-light" value="{{ item.webhook_url }}" readonly>
+                        <button type="button" class="btn btn-light border copy-btn" data-copy="{{ item.webhook_url }}" title="Copy Key Webhook URL">
+                          <i data-lucide="copy" style="width: 13px; height: 13px;"></i>
+                        </button>
+                      </div>
+                    </div>
                     <div class="mb-2">
                       <label class="form-label small fw-semibold">Webhook Signing Secret</label>
                       <input type="password" class="form-control form-control-sm font-monospace" name="langfuse_webhook_secret" placeholder="Paste secret from Langfuse (leave blank to clear)">
                     </div>
-                    <div class="form-text small">Stored AES-encrypted at rest. Use URL <code>{{ item.webhook_url }}</code> (or Global URL) in Langfuse.</div>
+                    <div class="form-text small">Stored AES-encrypted at rest. Only needed if you also use Langfuse Webhooks.</div>
                   </div>
                   <div class="modal-footer border-top">
                     <button type="button" class="btn btn-sm btn-light border" data-bs-dismiss="modal">Cancel</button>

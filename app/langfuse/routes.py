@@ -341,6 +341,7 @@ def update_key_monitor(key_id):
     key_obj.langfuse_alert_limit = _parse_float(request.form.get('langfuse_alert_limit'))
     window = request.form.get('langfuse_window', '1d').strip()
     key_obj.langfuse_window = window if window in WINDOW_LABELS else '1d'
+    key_obj.langfuse_alerts_enabled = bool(request.form.get('langfuse_alerts_enabled'))
 
     pk = request.form.get('langfuse_public_key', '').strip()
     sk = request.form.get('langfuse_secret_key', '').strip()

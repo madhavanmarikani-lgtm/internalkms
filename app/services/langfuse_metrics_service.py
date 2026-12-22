@@ -171,6 +171,71 @@ def record_usage_history(key_obj, spend: float, severity: str):
     return row
 
 
+def _maybe_send_backend_alert(key_obj, spend: float, severity: str, window: str):
+    """Send a deduplicated backend alert email when spend crosses WARNING or ALERT threshold."""
+    if not getattr(key_obj, 'langfuse_alerts_enabled', True) or severity not in ('WARNING', 'ALERT'):
+        return False
+
+    from app.extensions import db
+    from app.models import LangfuseAlertLog
+    from app.services.email_service import send_langfuse_alert_email
+
+    ist_now = datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata'))
+    day_start_utc = ist_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    event_label = f"auto-monitor ({severity})"
+
+    # Deduplicate: max 1 email per (key, IST day, severity)
+    already_sent = (
+        LangfuseAlertLog.query
+        .filter(
+            LangfuseAlertLog.key_id == key_obj.id,
+            LangfuseAlertLog.event == event_label,
+            LangfuseAlertLog.email_status == 'Sent',
+            LangfuseAlertLog.received_at >= day_start_utc,
+        )
+        .first()
+    )
+    if already_sent:
+        return False
+
+    limit_val = key_obj.langfuse_alert_limit if severity == 'ALERT' else key_obj.langfuse_warning_limit
+    window_label = WINDOW_LABELS.get(window, window)
+    spend_str = format_usd(spend)
+    limit_str = format_usd(limit_val)
+    project_label = f"{key_obj.name} ({key_obj.environment})"
+    msg = (
+        f"{project_label} reached {spend_str} ({window_label}), crossing the configured "
+        f"{severity} threshold of {limit_str}."
+    )
+
+    payload = {
+        'type': 'auto-monitor',
+        'event': event_label,
+        'severity': severity,
+        'projectName': project_label,
+        'currentUsage': spend_str,
+        'limit': limit_str,
+        'title': f"[{severity}] {key_obj.name} - {window_label} Limit",
+        'message': msg,
+    }
+    success, email_msg = send_langfuse_alert_email(payload)
+
+    alert_log = LangfuseAlertLog(
+        application_id=key_obj.application_id,
+        key_id=key_obj.id,
+        project_name=project_label,
+        event=event_label,
+        current_usage=spend_str,
+        limit_value=limit_str,
+        message=msg,
+        raw_payload=json.dumps(payload, indent=2),
+        email_status='Sent' if success else 'Failed',
+        email_error=None if success else email_msg,
+    )
+    db.session.add(alert_log)
+    return success
+
+
 def sync_key_usage(key_obj):
     """Sync live spend for a single key, splitting multi-LLM Langfuse projects by provider/allowed_models."""
     from app.extensions import db
@@ -207,6 +272,7 @@ def sync_key_usage(key_obj):
     key_obj.langfuse_last_severity = severity
     key_obj.langfuse_last_synced_at = datetime.now(timezone.utc)
     record_usage_history(key_obj, spend, severity)
+    _maybe_send_backend_alert(key_obj, spend, severity, window)
     db.session.commit()
     return True, {'spend': spend, 'severity': severity, 'window': window}
 

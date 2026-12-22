@@ -278,6 +278,7 @@ def test_langfuse_monitor_config_sync_and_nested_alert_payload(webhook_app, clie
             'langfuse_public_key': 'pk-lf-test',
             'langfuse_secret_key': 'sk-lf-test',
             'langfuse_host': 'https://cloud.langfuse.com',
+            'langfuse_alerts_enabled': 'on',
         },
         follow_redirects=True,
     )
@@ -444,3 +445,41 @@ def test_multi_llm_langfuse_spend_splitting():
     assert ok1 and abs(res_openai['total_cost'] - 0.55) < 1e-9
     assert ok2 and abs(res_google['total_cost'] - 0.25) < 1e-9
     assert ok3 and abs(res_claude['total_cost'] - 1.10) < 1e-9
+
+
+def test_backend_auto_alert_email_and_dedup(webhook_app):
+    from app.models import APIKeyMetadata, Application, LangfuseAlertLog
+    from app.services.crypto_service import encrypt_value
+    from app.services.langfuse_metrics_service import sync_key_usage
+
+    with webhook_app.app_context():
+        app_obj = Application(name='AutoAlertApp', environment='Production', owner_team='AI')
+        db.session.add(app_obj)
+        db.session.flush()
+        key_obj = APIKeyMetadata(
+            name='AutoAlert_Prod',
+            provider='OpenAI',
+            environment='Production',
+            application_id=app_obj.id,
+            owner_name='Madhavan',
+            status='Active',
+            langfuse_warning_limit=1.0,
+            langfuse_alert_limit=2.0,
+            langfuse_window='1d',
+            langfuse_alerts_enabled=True,
+            langfuse_public_key=encrypt_value('pk-lf-auto'),
+            langfuse_secret_key=encrypt_value('sk-lf-auto'),
+        )
+        db.session.add(key_obj)
+        db.session.commit()
+
+        with patch('app.services.langfuse_metrics_service.fetch_langfuse_spend', return_value=(True, {'total_cost': 2.5, 'window': '1d'})), \
+             patch('app.services.email_service.send_smtp_email', return_value=(True, 'Email sent')) as mock_send:
+            ok1, res1 = sync_key_usage(key_obj)
+            # Second sync on the same day with same ALERT severity must be deduplicated
+            ok2, res2 = sync_key_usage(key_obj)
+
+        assert ok1 and res1['severity'] == 'ALERT'
+        assert ok2 and res2['severity'] == 'ALERT'
+        assert mock_send.call_count == 1
+        assert LangfuseAlertLog.query.filter_by(key_id=key_obj.id, event='auto-monitor (ALERT)').count() == 1

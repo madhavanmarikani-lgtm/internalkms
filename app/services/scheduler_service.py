@@ -54,7 +54,7 @@ def init_scheduler(app):
     )
     _scheduler.add_job(
         func=_langfuse_sync_job,
-        trigger=IntervalTrigger(hours=1),
+        trigger=IntervalTrigger(minutes=10),
         id='hourly_langfuse_spend_sync',
         replace_existing=True
     )
