@@ -33,7 +33,7 @@
         <span class="small fw-semibold text-muted">Total Spend ({{ current_month }})</span>
         <i data-lucide="dollar-sign" class="text-primary"></i>
       </div>
-      <div class="h3 fw-bold mb-0 font-monospace">${{ '%.4f'|format(grand_total_spend) }}</div>
+      <div class="h3 fw-bold mb-0 font-monospace">{{ grand_total_spend | usd }}</div>
       <div class="small text-muted mt-1">Across all Daily (1d) synced keys</div>
     </div>
   </div>
@@ -93,7 +93,7 @@
             <div class="d-flex align-items-center gap-2">
               <span class="small text-muted">Monthly Spend:</span>
               <span class="badge {% if item.total_spend > 0 %}bg-primary-subtle text-primary border border-primary-subtle{% else %}bg-light text-muted border{% endif %} font-monospace px-2 py-1" style="font-size: 0.82rem;">
-                ${{ '%.4f'|format(item.total_spend) }}
+                {{ item.total_spend | usd }}
               </span>
             </div>
           </div>
@@ -114,7 +114,7 @@
                 <div class="d-flex flex-wrap align-items-center gap-3 small">
                   <div>
                     <span class="text-muted">Monthly Spend:</span>
-                    <strong class="font-monospace text-primary">${{ '%.4f'|format(ki.monthly_spend) }}</strong>
+                    <strong class="font-monospace text-primary">{{ ki.monthly_spend | usd }}</strong>
                   </div>
                   <div>
                     <span class="text-muted">Last Rotated:</span>
@@ -145,8 +145,8 @@
                     {% for dr in ki.daily_rows %}
                     <tr>
                       <td class="fw-medium text-nowrap">{{ dr.usage_date.strftime('%Y-%m-%d') }}</td>
-                      <td class="fw-bold font-monospace">${{ '%.4f'|format(dr.spend) }}</td>
-                      <td class="font-monospace">{{ ('$%.2f'|format(dr.alert_limit)) if dr.alert_limit is not none else '—' }}</td>
+                      <td class="fw-bold font-monospace">{{ dr.spend | usd }}</td>
+                      <td class="font-monospace">{{ dr.alert_limit | usd }}</td>
                       <td>
                         <span class="badge {% if dr.severity == 'ALERT' %}bg-danger{% elif dr.severity == 'WARNING' %}bg-warning text-dark{% else %}bg-success{% endif %}">{{ dr.severity }}</span>
                       </td>

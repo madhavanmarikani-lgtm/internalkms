@@ -116,6 +116,11 @@ def create_app(config_name=None):
     app.register_blueprint(webhooks_bp)
     app.register_blueprint(langfuse_bp)
 
+    @app.template_filter('usd')
+    def usd_filter(value):
+        from app.services.langfuse_metrics_service import format_usd
+        return format_usd(value)
+
     @app.errorhandler(404)
     def page_not_found(error):
         from flask import render_template

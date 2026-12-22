@@ -196,8 +196,8 @@
             <div class="d-flex justify-content-between align-items-center mb-1">
               <span class="text-muted fw-medium">
                 {% if k.langfuse_alert_limit is not none %}
-                  Limit: <strong class="text-dark">${{ '%.2f'|format(k.langfuse_alert_limit) }}</strong>
-                  {% if k.langfuse_warning_limit is not none %}(Warn: ${{ '%.2f'|format(k.langfuse_warning_limit) }}){% endif %}
+                  Limit: <strong class="text-dark">{{ k.langfuse_alert_limit | usd }}</strong>
+                  {% if k.langfuse_warning_limit is not none %}(Warn: {{ k.langfuse_warning_limit | usd }}){% endif %}
                 {% else %}
                   <span class="text-muted">No limit set in KMS</span>
                 {% endif %}
@@ -207,7 +207,7 @@
             {% if k.langfuse_last_spend is not none %}
               {% set pct = ((k.langfuse_last_spend / k.langfuse_alert_limit * 100) if (k.langfuse_alert_limit and k.langfuse_alert_limit > 0) else 0) %}
               <div class="d-flex justify-content-between align-items-center mb-1">
-                <span>Spend: <strong>${{ '%.4f'|format(k.langfuse_last_spend) }}</strong></span>
+                <span>Spend: <strong>{{ k.langfuse_last_spend | usd }}</strong></span>
                 <span class="badge {% if k.langfuse_last_severity == 'ALERT' %}bg-danger{% elif k.langfuse_last_severity == 'WARNING' %}bg-warning text-dark{% else %}bg-success{% endif %}" style="font-size: 0.64rem;">{{ k.langfuse_last_severity or 'OK' }}</span>
               </div>
               {% if k.langfuse_alert_limit and k.langfuse_alert_limit > 0 %}
@@ -457,7 +457,7 @@
     </div>
     <div class="d-flex align-items-center gap-2">
       <span class="badge bg-primary-subtle text-primary border px-3 py-2 font-monospace" style="font-size: 0.85rem;">
-        Total: ${{ '%.4f'|format(monthly_total_spend) }}
+        Total: {{ monthly_total_spend | usd }}
       </span>
       <form method="GET" action="{{ url_for('langfuse.index') }}" class="d-inline-flex align-items-center gap-1">
         <input type="hidden" name="application_id" value="{{ current_app_filter }}">
@@ -496,8 +496,8 @@
               {% endif %}
             </td>
             <td>{{ ms.days_tracked }} day(s)</td>
-            <td class="font-monospace text-muted">${{ '%.4f'|format(ms.avg_daily) }}</td>
-            <td class="fw-bold font-monospace text-primary">${{ '%.4f'|format(ms.total_spend) }}</td>
+            <td class="font-monospace text-muted">{{ ms.avg_daily | usd }}</td>
+            <td class="fw-bold font-monospace text-primary">{{ ms.total_spend | usd }}</td>
           </tr>
           {% endfor %}
         {% else %}
@@ -545,8 +545,8 @@
               {% endif %}
             </td>
             <td><span class="badge bg-light text-dark border">{{ window_labels.get(h.window, h.window) }}</span></td>
-            <td class="fw-bold font-monospace">${{ '%.4f'|format(h.spend) }}</td>
-            <td class="font-monospace">{{ ('$%.2f'|format(h.alert_limit)) if h.alert_limit is not none else '—' }}</td>
+            <td class="fw-bold font-monospace">{{ h.spend | usd }}</td>
+            <td class="font-monospace">{{ h.alert_limit | usd }}</td>
             <td>
               <span class="badge {% if h.severity == 'ALERT' %}bg-danger{% elif h.severity == 'WARNING' %}bg-warning text-dark{% else %}bg-success{% endif %}">{{ h.severity }}</span>
             </td>

@@ -6,11 +6,21 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-WINDOW_DAYS = {
-    '1d': 1,
-    '7d': 7,
-    '30d': 30,
-}
+def format_usd(value) -> str:
+    """Format a USD float accurately without rounding away significant decimals (min 2 decimal places)."""
+    if value is None:
+        return '—'
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    text = f"{num:.10f}".rstrip('0')
+    if '.' in text:
+        int_part, dec_part = text.split('.', 1)
+        if len(dec_part) < 2:
+            dec_part = dec_part.ljust(2, '0')
+        return f"${int_part}.{dec_part}"
+    return f"${text}.00"
 
 WINDOW_LABELS = {
     '1d': 'Daily (1d)',
@@ -72,7 +82,7 @@ def fetch_langfuse_spend(public_key: str, secret_key: str, host: str = 'https://
                 except (TypeError, ValueError):
                     pass
 
-    return True, {'total_cost': round(total_cost, 6), 'window': window}
+    return True, {'total_cost': float(total_cost), 'window': window}
 
 
 def compute_severity(key_obj, spend: float) -> str:
@@ -108,7 +118,7 @@ def record_usage_history(key_obj, spend: float, severity: str):
         )
         db.session.add(row)
 
-    row.spend = round(float(spend), 6)
+    row.spend = float(spend)
     row.warning_limit = key_obj.langfuse_warning_limit
     row.alert_limit = key_obj.langfuse_alert_limit
     row.severity = severity

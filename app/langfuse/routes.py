@@ -7,7 +7,7 @@ from app.extensions import db
 from app.models import APIKeyMetadata, Application, LangfuseAlertLog, LangfuseUsageHistory
 from app.services.audit_service import log_audit
 from app.services.crypto_service import encrypt_value
-from app.services.langfuse_metrics_service import WINDOW_LABELS, sync_all_langfuse_keys, sync_key_usage
+from app.services.langfuse_metrics_service import WINDOW_LABELS, format_usd, sync_all_langfuse_keys, sync_key_usage
 
 langfuse_bp = Blueprint('langfuse', __name__, url_prefix='/langfuse')
 
@@ -137,16 +137,16 @@ def index():
     monthly_summary = []
     for entry in monthly_agg.values():
         days_count = len(entry['days'])
-        total_sp = round(entry['total_spend'], 6)
+        total_sp = float(entry['total_spend'])
         monthly_summary.append({
             'key': entry['key'],
             'key_id': entry['key_id'],
             'days_tracked': days_count,
             'total_spend': total_sp,
-            'avg_daily': round(total_sp / days_count, 6) if days_count else 0.0,
+            'avg_daily': (total_sp / days_count) if days_count else 0.0,
         })
     monthly_summary.sort(key=lambda x: x['total_spend'], reverse=True)
-    monthly_total_spend = round(sum(item['total_spend'] for item in monthly_summary), 6)
+    monthly_total_spend = sum(item['total_spend'] for item in monthly_summary)
 
     return render_template(
         'langfuse/index.html',
@@ -230,7 +230,7 @@ def dashboard():
         app_total_spend = 0.0
         for k in app_keys:
             daily_rows = rows_by_key.get(k.id, [])
-            key_monthly_spend = round(sum(float(r.spend or 0.0) for r in daily_rows), 6)
+            key_monthly_spend = sum(float(r.spend or 0.0) for r in daily_rows)
             app_total_spend += key_monthly_spend
             if daily_rows:
                 total_synced_keys += 1
@@ -244,7 +244,7 @@ def dashboard():
                 'days_left': k.days_until_expiry,
             })
 
-        app_total_spend = round(app_total_spend, 6)
+        app_total_spend = float(app_total_spend)
         grand_total_spend += app_total_spend
         app_cards.append({
             'app': app_obj,
@@ -254,7 +254,7 @@ def dashboard():
         })
 
     app_cards.sort(key=lambda x: x['total_spend'], reverse=True)
-    grand_total_spend = round(grand_total_spend, 6)
+    grand_total_spend = float(grand_total_spend)
 
     return render_template(
         'langfuse/dashboard.html',
@@ -344,7 +344,7 @@ def sync_key_spend(key_id):
         return redirect(url_for('langfuse.index'))
 
     flash(
-        f"Synced '{key_obj.name}': ${result['spend']:.4f} ({WINDOW_LABELS.get(result['window'], '1d')}) — {result['severity']}.",
+        f"Synced '{key_obj.name}': {format_usd(result['spend'])} ({WINDOW_LABELS.get(result['window'], '1d')}) — {result['severity']}.",
         'success',
     )
     return redirect(url_for('langfuse.index'))

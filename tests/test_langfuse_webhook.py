@@ -285,19 +285,18 @@ def test_langfuse_monitor_config_sync_and_nested_alert_payload(webhook_app, clie
     assert b'$2.00' in mon_res.data
     assert b'Daily (1d)' in mon_res.data
 
-    # Sync live spend using mocked Langfuse Metrics API
-    with patch('app.services.langfuse_metrics_service.fetch_langfuse_spend', return_value=(True, {'total_cost': 1.25, 'window': '1d'})):
+    # Sync live spend using mocked Langfuse Metrics API (exact unrounded decimals)
+    with patch('app.services.langfuse_metrics_service.fetch_langfuse_spend', return_value=(True, {'total_cost': 0.002933, 'window': '1d'})):
         sync_res = client.post(
             f'/langfuse/keys/{key_id}/sync',
             data={'csrf_token': _extract_csrf(mon_res.data)},
             follow_redirects=True,
         )
     assert sync_res.status_code == 200
-    assert b'$1.2500' in sync_res.data
-    assert b'WARNING' in sync_res.data
+    assert b'$0.002933' in sync_res.data
     assert b'Daily Usage History' in sync_res.data
     assert b'Monthly Spend Summary' in sync_res.data
-    assert b'Total: $1.2500' in sync_res.data
+    assert b'Total: $0.002933' in sync_res.data
 
     # Verify /langfuse/dashboard renders app accordion, monthly key spend, rotation date, and daily breakdown
     dash_res = client.get('/langfuse/dashboard')
@@ -305,15 +304,15 @@ def test_langfuse_monitor_config_sync_and_nested_alert_payload(webhook_app, clie
     assert b'Langfuse Usage Dashboard' in dash_res.data
     assert b'Tara' in dash_res.data
     assert b'Tara_UAT' in dash_res.data
-    assert b'$1.2500' in dash_res.data
+    assert b'$0.002933' in dash_res.data
     assert b'Last Rotated:' in dash_res.data
 
     with webhook_app.app_context():
         from app.models import LangfuseUsageHistory
         hist = LangfuseUsageHistory.query.filter_by(key_id=key_id).first()
         assert hist is not None
-        assert hist.spend == 1.25
-        assert hist.severity == 'WARNING'
+        assert hist.spend == 0.002933
+        assert hist.severity == 'OK'
 
     # Send real Langfuse v1 monitor-alert nested payload
     nested_payload = json.dumps({
