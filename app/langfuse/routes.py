@@ -354,6 +354,20 @@ def update_key_monitor(key_id):
     if host:
         key_obj.langfuse_host = host
 
+    # Sync today's IST usage history row (if present) with the newly saved limits & severity
+    today_ist = datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).date()
+    today_row = LangfuseUsageHistory.query.filter_by(
+        key_id=key_obj.id,
+        usage_date=today_ist,
+        window=key_obj.langfuse_window,
+    ).first()
+    if today_row:
+        from app.services.langfuse_metrics_service import compute_severity
+        today_row.warning_limit = key_obj.langfuse_warning_limit
+        today_row.alert_limit = key_obj.langfuse_alert_limit
+        today_row.severity = compute_severity(key_obj, today_row.spend)
+        key_obj.langfuse_last_severity = today_row.severity
+
     db.session.commit()
     log_audit(
         action='LANGFUSE_MONITOR_UPDATED',
