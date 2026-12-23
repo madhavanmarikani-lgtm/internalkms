@@ -54,16 +54,8 @@ def _model_matches_key(model_name: str, provider: str = '', allowed_models: str 
     return any(m.startswith(p) for p in prefixes)
 
 
-def fetch_langfuse_spend(
-    public_key: str,
-    secret_key: str,
-    host: str = 'https://cloud.langfuse.com',
-    window: str = '1d',
-    provider: str = '',
-    allowed_models: str = '',
-    include_unmatched: bool = True,
-):
-    """Fetch total observation cost ($) from Langfuse Public Metrics API v2, optionally filtered by provider/models."""
+def _fetch_raw_metrics_rows(public_key: str, secret_key: str, host: str = 'https://cloud.langfuse.com', window: str = '1d', group_by_model: bool = True):
+    """Call Langfuse Public Metrics API v2 once and return raw data rows."""
     if not public_key or not secret_key:
         return False, 'Langfuse Public Key and Secret Key are required.'
 
@@ -77,14 +69,13 @@ def fetch_langfuse_spend(
         days = WINDOW_DAYS.get(window, 1)
         start = now - timedelta(days=days)
 
-    filter_by_model = bool(provider or (allowed_models and allowed_models.strip().lower() != 'all'))
     query_obj = {
         'view': 'observations',
         'metrics': [{'measure': 'totalCost', 'aggregation': 'sum'}],
         'fromTimestamp': start.strftime('%Y-%m-%dT%H:%M:%SZ'),
         'toTimestamp': now.strftime('%Y-%m-%dT%H:%M:%SZ'),
     }
-    if filter_by_model:
+    if group_by_model:
         query_obj['dimensions'] = [{'field': 'providedModelName'}]
 
     url = f"{base}/api/public/v2/metrics?query={urllib.parse.quote(json.dumps(query_obj))}"
@@ -108,26 +99,53 @@ def fetch_langfuse_spend(
     except Exception as exc:
         return False, f'Langfuse connection failed: {exc}'
 
-    total_cost = 0.0
     rows = payload.get('data') if isinstance(payload, dict) else []
-    if isinstance(rows, list):
-        for row in rows:
-            if not isinstance(row, dict):
-                continue
-            model_name = row.get('providedModelName') or row.get('model') or ''
-            if filter_by_model:
-                if model_name:
-                    if not _model_matches_key(model_name, provider, allowed_models):
-                        continue
-                elif not include_unmatched:
-                    continue
-            val = row.get('sum_totalCost') or row.get('totalCost_sum') or row.get('totalCost') or 0
-            try:
-                total_cost += float(val)
-            except (TypeError, ValueError):
-                pass
+    return True, (rows if isinstance(rows, list) else [])
 
-    return True, {'total_cost': float(total_cost), 'window': window}
+
+def _sum_rows_for_key(rows, filter_by_model: bool, provider: str = '', allowed_models: str = '', include_unmatched: bool = True) -> float:
+    total_cost = 0.0
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        model_name = row.get('providedModelName') or row.get('model') or ''
+        if filter_by_model:
+            if model_name:
+                if not _model_matches_key(model_name, provider, allowed_models):
+                    continue
+            elif not include_unmatched:
+                continue
+        val = row.get('sum_totalCost') or row.get('totalCost_sum') or row.get('totalCost') or 0
+        try:
+            total_cost += float(val)
+        except (TypeError, ValueError):
+            pass
+    return float(total_cost)
+
+
+def fetch_langfuse_spend(
+    public_key: str,
+    secret_key: str,
+    host: str = 'https://cloud.langfuse.com',
+    window: str = '1d',
+    provider: str = '',
+    allowed_models: str = '',
+    include_unmatched: bool = True,
+):
+    """Fetch total observation cost ($) from Langfuse Public Metrics API v2, optionally filtered by provider/models."""
+    filter_by_model = bool(provider or (allowed_models and allowed_models.strip().lower() != 'all'))
+    ok, rows_or_err = _fetch_raw_metrics_rows(
+        public_key=public_key,
+        secret_key=secret_key,
+        host=host,
+        window=window,
+        group_by_model=filter_by_model,
+    )
+    if not ok:
+        return False, rows_or_err
+
+    total_cost = _sum_rows_for_key(rows_or_err, filter_by_model, provider, allowed_models, include_unmatched)
+    return True, {'total_cost': total_cost, 'window': window}
 
 
 def compute_severity(key_obj, spend: float) -> str:
@@ -236,7 +254,7 @@ def _maybe_send_backend_alert(key_obj, spend: float, severity: str, window: str)
     return success
 
 
-def sync_key_usage(key_obj):
+def sync_key_usage(key_obj, metrics_cache=None):
     """Sync live spend for a single key, splitting multi-LLM Langfuse projects by provider/allowed_models."""
     from app.extensions import db
     from app.models import APIKeyMetadata
@@ -253,20 +271,43 @@ def sync_key_usage(key_obj):
             APIKeyMetadata.status != 'Revoked',
         ).count()
 
+    pk = key_obj.decrypted_langfuse_public_key
+    sk = key_obj.decrypted_langfuse_secret_key
+    host = key_obj.langfuse_host or 'https://cloud.langfuse.com'
     window = key_obj.langfuse_window or '1d'
-    ok, result = fetch_langfuse_spend(
-        public_key=key_obj.decrypted_langfuse_public_key,
-        secret_key=key_obj.decrypted_langfuse_secret_key,
-        host=key_obj.langfuse_host or 'https://cloud.langfuse.com',
-        window=window,
-        provider=key_obj.provider or '',
-        allowed_models=key_obj.allowed_models or '',
-        include_unmatched=(sibling_count <= 1),
-    )
-    if not ok:
-        return False, result
+    cache_key = (pk, host, window)
 
-    spend = result['total_cost']
+    if metrics_cache is not None and cache_key in metrics_cache:
+        ok, rows_or_err = metrics_cache[cache_key]
+        if not ok:
+            return False, rows_or_err
+        spend = _sum_rows_for_key(
+            rows_or_err,
+            True,
+            key_obj.provider or '',
+            key_obj.allowed_models or '',
+            include_unmatched=(sibling_count <= 1),
+        )
+    else:
+        ok, rows_or_err = _fetch_raw_metrics_rows(
+            public_key=pk,
+            secret_key=sk,
+            host=host,
+            window=window,
+            group_by_model=True,
+        )
+        if metrics_cache is not None:
+            metrics_cache[cache_key] = (ok, rows_or_err)
+        if not ok:
+            return False, rows_or_err
+        spend = _sum_rows_for_key(
+            rows_or_err,
+            True,
+            key_obj.provider or '',
+            key_obj.allowed_models or '',
+            include_unmatched=(sibling_count <= 1),
+        )
+
     severity = compute_severity(key_obj, spend)
     key_obj.langfuse_last_spend = spend
     key_obj.langfuse_last_severity = severity
@@ -278,14 +319,15 @@ def sync_key_usage(key_obj):
 
 
 def sync_all_langfuse_keys():
-    """Scheduled background sync for all active keys with Langfuse API credentials."""
+    """Scheduled background sync for all active keys, deduplicating API calls per Langfuse project."""
     from app.models import APIKeyMetadata
 
     keys = APIKeyMetadata.query.filter(APIKeyMetadata.status != 'Revoked').all()
+    metrics_cache = {}
     synced = 0
     for key_obj in keys:
         if key_obj.langfuse_public_key and key_obj.langfuse_secret_key:
-            ok, _ = sync_key_usage(key_obj)
+            ok, _ = sync_key_usage(key_obj, metrics_cache=metrics_cache)
             if ok:
                 synced += 1
     return synced

@@ -287,7 +287,7 @@ def test_langfuse_monitor_config_sync_and_nested_alert_payload(webhook_app, clie
     assert b'Daily (1d)' in mon_res.data
 
     # Sync live spend using mocked Langfuse Metrics API (exact unrounded decimals)
-    with patch('app.services.langfuse_metrics_service.fetch_langfuse_spend', return_value=(True, {'total_cost': 0.002933, 'window': '1d'})):
+    with patch('app.services.langfuse_metrics_service._fetch_raw_metrics_rows', return_value=(True, [{'providedModelName': 'gpt-4o', 'sum_totalCost': 0.002933}])):
         sync_res = client.post(
             f'/langfuse/keys/{key_id}/sync',
             data={'csrf_token': _extract_csrf(mon_res.data)},
@@ -473,7 +473,7 @@ def test_backend_auto_alert_email_and_dedup(webhook_app):
         db.session.add(key_obj)
         db.session.commit()
 
-        with patch('app.services.langfuse_metrics_service.fetch_langfuse_spend', return_value=(True, {'total_cost': 2.5, 'window': '1d'})), \
+        with patch('app.services.langfuse_metrics_service._fetch_raw_metrics_rows', return_value=(True, [{'providedModelName': 'gpt-4o', 'sum_totalCost': 2.5}])), \
              patch('app.services.email_service.send_smtp_email', return_value=(True, 'Email sent')) as mock_send:
             ok1, res1 = sync_key_usage(key_obj)
             # Second sync on the same day with same ALERT severity must be deduplicated
