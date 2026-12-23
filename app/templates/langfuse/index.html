@@ -231,7 +231,7 @@
               &bull; <span class="text-muted">Custom secret set</span>
             {% endif %}
             {% if k.langfuse_last_synced_at %}
-              &bull; {{ k.langfuse_last_synced_at.strftime('%m-%d %H:%M') }}
+              &bull; Synced: <span class="text-dark fw-medium">{{ k.langfuse_last_synced_at | ist }}</span>
             {% endif %}
           </div>
           <div class="d-flex gap-1">
@@ -544,7 +544,7 @@
           <th>Spend</th>
           <th>Alert Limit</th>
           <th>Status</th>
-          <th>Last Synced (UTC)</th>
+          <th>Last Synced (IST)</th>
         </tr>
       </thead>
       <tbody>
@@ -564,7 +564,7 @@
             <td>
               <span class="badge {% if h.severity == 'ALERT' %}bg-danger{% elif h.severity == 'WARNING' %}bg-warning text-dark{% else %}bg-success{% endif %}">{{ h.severity }}</span>
             </td>
-            <td class="text-muted text-nowrap">{{ h.synced_at.strftime('%Y-%m-%d %H:%M') }}</td>
+            <td class="text-muted text-nowrap">{{ h.synced_at | ist }}</td>
           </tr>
           {% endfor %}
         {% else %}

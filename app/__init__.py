@@ -124,6 +124,15 @@ def create_app(config_name=None):
         from app.services.langfuse_metrics_service import format_usd
         return format_usd(value)
 
+    @app.template_filter('ist')
+    def ist_filter(value):
+        if not value:
+            return 'Never'
+        from datetime import timezone
+        from zoneinfo import ZoneInfo
+        dt = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        return dt.astimezone(ZoneInfo('Asia/Kolkata')).strftime('%Y-%m-%d %H:%M IST')
+
     @app.errorhandler(404)
     def page_not_found(error):
         from flask import render_template

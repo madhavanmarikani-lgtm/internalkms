@@ -199,7 +199,7 @@
                       <th>Daily Spend</th>
                       <th>Alert Limit</th>
                       <th>Status</th>
-                      <th>Synced At (UTC)</th>
+                      <th>Synced At (IST)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -211,7 +211,7 @@
                       <td>
                         <span class="badge {% if dr.severity == 'ALERT' %}bg-danger{% elif dr.severity == 'WARNING' %}bg-warning text-dark{% else %}bg-success{% endif %}">{{ dr.severity }}</span>
                       </td>
-                      <td class="text-muted text-nowrap">{{ dr.synced_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                      <td class="text-muted text-nowrap">{{ dr.synced_at | ist }}</td>
                     </tr>
                     {% endfor %}
                   </tbody>
