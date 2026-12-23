@@ -531,3 +531,42 @@ def test_client_managed_no_expiry_key(webhook_app, client):
         assert check_and_update_expiry_statuses(send_email=False) == {'updated_keys': 0, 'new_alerts': 0}
 
     assert client.get('/langfuse/dashboard').status_code == 200
+
+
+def test_metrics_429_falls_back_to_observations():
+    import io
+    import urllib.error
+    from app.services.langfuse_metrics_service import fetch_langfuse_spend
+
+    obs_payload = json.dumps({
+        'data': [
+            {'name': 'seo-insights-openai', 'model': None, 'totalCost': 0.0023565},
+            {'name': 'seo-insights-claude', 'model': None, 'totalCost': 0.02073},
+            {'name': 'seo-insights-gemini', 'model': None, 'totalCost': 0.0039483},
+        ],
+        'meta': {},
+    }).encode('utf-8')
+
+    class _DummyObsResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return obs_payload
+
+    def _fake_urlopen(req, timeout=12):
+        if '/api/public/v2/metrics' in req.full_url:
+            raise urllib.error.HTTPError(req.full_url, 429, 'Rate limit', {}, io.BytesIO(b'{"code":"rate_limited"}'))
+        return _DummyObsResp()
+
+    with patch('urllib.request.urlopen', side_effect=_fake_urlopen):
+        ok_o, res_o = fetch_langfuse_spend('pk', 'sk', provider='OpenAI', include_unmatched=False)
+        ok_c, res_c = fetch_langfuse_spend('pk', 'sk', provider='Claude', include_unmatched=False)
+        ok_g, res_g = fetch_langfuse_spend('pk', 'sk', provider='Google', include_unmatched=False)
+
+    assert ok_o and abs(res_o['total_cost'] - 0.0023565) < 1e-9
+    assert ok_c and abs(res_c['total_cost'] - 0.02073) < 1e-9
+    assert ok_g and abs(res_g['total_cost'] - 0.0039483) < 1e-9

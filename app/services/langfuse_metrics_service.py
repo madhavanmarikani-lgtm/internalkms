@@ -51,7 +51,73 @@ def _model_matches_key(model_name: str, provider: str = '', allowed_models: str 
             return True
 
     prefixes = PROVIDER_MODEL_PREFIXES.get((provider or '').strip().lower(), ())
-    return any(m.startswith(p) for p in prefixes)
+    if any(m.startswith(p) for p in prefixes):
+        return True
+
+    # Fallback: match observation names like 'seo-insights-openai', 'seo-insights-gemini', 'seo-insights-claude'
+    prov_lower = (provider or '').strip().lower()
+    if prov_lower == 'openai' and 'openai' in m:
+        return True
+    if prov_lower == 'google' and ('gemini' in m or 'google' in m):
+        return True
+    if prov_lower == 'claude' and ('claude' in m or 'anthropic' in m):
+        return True
+    if prov_lower == 'fal ai' and ('fal' in m or 'kling' in m):
+        return True
+    return False
+
+
+def _fetch_observations_fallback_rows(public_key: str, secret_key: str, base: str, start: datetime, end: datetime, creds: str):
+    """Fallback to /api/public/v2/observations when /metrics hits 429 rate limit."""
+    from_str = start.strftime('%Y-%m-%dT%H:%M:%SZ')
+    to_str = end.strftime('%Y-%m-%dT%H:%M:%SZ')
+    by_model = {}
+    cursor = None
+
+    for _ in range(20):
+        params = {
+            'fields': 'core,basic,usage,model',
+            'limit': '100',
+            'fromStartTime': from_str,
+            'toStartTime': to_str,
+        }
+        if cursor:
+            params['cursor'] = cursor
+        url = f"{base}/api/public/v2/observations?{urllib.parse.urlencode(params)}"
+        req = urllib.request.Request(
+            url,
+            headers={'Authorization': f'Basic {creds}', 'Accept': 'application/json'},
+            method='GET',
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                payload = json.loads(resp.read().decode('utf-8'))
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode('utf-8', errors='ignore')
+            return False, f'Langfuse API error ({exc.code}): {body[:180]}'
+        except Exception as exc:
+            return False, f'Langfuse connection failed: {exc}'
+
+        for obs in payload.get('data', []):
+            if not isinstance(obs, dict):
+                continue
+            cost = obs.get('totalCost')
+            if cost is None:
+                continue
+            try:
+                cost_val = float(cost)
+            except (TypeError, ValueError):
+                continue
+            model_key = obs.get('providedModelName') or obs.get('model') or obs.get('name') or ''
+            by_model[model_key] = by_model.get(model_key, 0.0) + cost_val
+
+        meta = payload.get('meta') if isinstance(payload, dict) else {}
+        cursor = meta.get('cursor') or meta.get('nextCursor') if isinstance(meta, dict) else None
+        if not cursor:
+            break
+
+    rows = [{'providedModelName': m, 'sum_totalCost': c} for m, c in by_model.items()]
+    return True, rows
 
 
 def _fetch_raw_metrics_rows(public_key: str, secret_key: str, host: str = 'https://cloud.langfuse.com', window: str = '1d', group_by_model: bool = True):
@@ -94,6 +160,8 @@ def _fetch_raw_metrics_rows(public_key: str, secret_key: str, host: str = 'https
         with urllib.request.urlopen(req, timeout=12) as resp:
             payload = json.loads(resp.read().decode('utf-8'))
     except urllib.error.HTTPError as exc:
+        if exc.code == 429:
+            return _fetch_observations_fallback_rows(public_key, secret_key, base, start, now, creds)
         body = exc.read().decode('utf-8', errors='ignore')
         return False, f'Langfuse API error ({exc.code}): {body[:180]}'
     except Exception as exc:
