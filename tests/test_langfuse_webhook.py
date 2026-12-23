@@ -486,3 +486,48 @@ def test_backend_auto_alert_email_and_dedup(webhook_app):
         assert ok2 and res2['severity'] == 'ALERT'
         assert mock_send.call_count == 1
         assert LangfuseAlertLog.query.filter_by(key_id=key_obj.id, event='auto-monitor (ALERT)').count() == 1
+
+
+def test_client_managed_no_expiry_key(webhook_app, client):
+    from app.models import APIKeyMetadata, User
+    from app.services.expiry_service import check_and_update_expiry_statuses
+
+    with webhook_app.app_context():
+        admin = User(username='cm_admin', email='cm@example.com', role='Admin', is_active_account=True)
+        admin.set_password('AdminPass123')
+        db.session.add(admin)
+        db.session.commit()
+
+    login_page = client.get('/login')
+    client.post(
+        '/login',
+        data={'csrf_token': _extract_csrf(login_page.data), 'username': 'cm_admin', 'password': 'AdminPass123'},
+        follow_redirects=True,
+    )
+    new_page = client.get('/api-keys/new')
+    res = client.post(
+        '/api-keys/new',
+        data={
+            'csrf_token': _extract_csrf(new_page.data),
+            'application_name': 'Collabr',
+            'environment': 'UAT',
+            'provider': 'Google',
+            'name': 'Collabr_UAT_Google',
+            'owner_name': 'Client',
+            'allowed_models': 'gemini-3.5-flash-lite',
+            'no_expiry': 'on',
+        },
+        follow_redirects=True,
+    )
+    assert res.status_code == 200
+    assert b'Client-Managed (No Expiry)' in res.data
+
+    with webhook_app.app_context():
+        k = APIKeyMetadata.query.filter_by(name='Collabr_UAT_Google').first()
+        assert k is not None
+        assert k.expires_at is None
+        assert k.rotation_interval_days == 0
+        # Expiry scan should safely skip keys with no_expiry
+        assert check_and_update_expiry_statuses(send_email=False) == {'updated_keys': 0, 'new_alerts': 0}
+
+    assert client.get('/langfuse/dashboard').status_code == 200

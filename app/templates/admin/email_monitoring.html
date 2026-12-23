@@ -113,7 +113,7 @@
             <td><span class="badge-provider badge-{{ k.provider.lower().replace(' ', '-') }}">{{ k.provider }}</span></td>
             <td>{{ k.owner_name }}</td>
             <td>
-              {{ k.expires_at.strftime('%Y-%m-%d') }}
+              {{ k.expires_at.strftime('%Y-%m-%d') if k.expires_at else 'No Expiry' }}
               <span class="badge bg-danger ms-1">{{ k.days_until_expiry }}d</span>
             </td>
             <td><span class="badge badge-soft-danger">{{ k.status }}</span></td>

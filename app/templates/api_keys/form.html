@@ -111,12 +111,18 @@
             </div>
           </div>
 
-          <!-- Row 5: Fixed 30-Day Expiry Date (Not Editable) & Status -->
+          <!-- Row 5: Fixed 30-Day Expiry Date or Client-Managed (No Expiry) & Status -->
           <div class="row g-3 mb-4">
             <div class="col-md-6">
-              <label class="form-label small fw-semibold">Expiry Date (Fixed 30 Days - Not Editable)</label>
-              <input type="date" class="form-control bg-light" name="expires_at_display" value="{{ default_expiry_date }}" readonly disabled>
-              <div class="form-text small text-danger"><i class="bi bi-lock-fill me-1"></i>Automatically set to 30 days from creation date. Red alert triggers at &le; 7 days.</div>
+              <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" id="noExpirySwitch" name="no_expiry" {% if key and key.expires_at is none %}checked{% endif %} onchange="document.getElementById('expiryDateBox').style.opacity = this.checked ? '0.5' : '1';">
+                <label class="form-check-label small fw-semibold" for="noExpirySwitch">Client-Managed Key (No Expiry / Skip Rotation Alerts)</label>
+              </div>
+              <div id="expiryDateBox" style="{% if key and key.expires_at is none %}opacity: 0.5;{% endif %}">
+                <label class="form-label small fw-semibold">Expiry Date (Fixed 30 Days - Not Editable)</label>
+                <input type="date" class="form-control bg-light" name="expires_at_display" value="{{ default_expiry_date }}" readonly disabled>
+                <div class="form-text small text-danger"><i class="bi bi-lock-fill me-1"></i>Automatically set to 30 days unless Client-Managed is enabled.</div>
+              </div>
             </div>
 
             {% if action == 'Edit' %}

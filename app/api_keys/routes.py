@@ -116,10 +116,11 @@ def create():
             
         app_obj = _get_or_create_application(app_name, environment)
         
-        # Expiry date is strictly 30 days from creation date and not editable
-        expires_at = now + timedelta(days=30)
-        next_rotation = now + timedelta(days=30)
-        
+        no_expiry = bool(request.form.get('no_expiry'))
+        # Expiry date is strictly 30 days from creation date unless Client-Managed (No Expiry)
+        expires_at = None if no_expiry else (now + timedelta(days=30))
+        next_rotation = None if no_expiry else (now + timedelta(days=30))
+
         new_key = APIKeyMetadata(
             name=name,
             provider=provider,
@@ -134,7 +135,7 @@ def create():
             team="AI Operations",
             allowed_models=allowed_models or 'All',
             reason=None,
-            rotation_interval_days=30,
+            rotation_interval_days=0 if no_expiry else 30,
             last_rotated_at=now,
             next_rotation_at=next_rotation,
             expires_at=expires_at,
@@ -165,7 +166,8 @@ def create():
             user=current_user
         )
         
-        flash(f"API Key '{new_key.name}' registered successfully! Expires on {expires_at.strftime('%Y-%m-%d')}.", 'success')
+        exp_note = "Client-Managed (No Expiry)" if no_expiry else f"Expires on {expires_at.strftime('%Y-%m-%d')}"
+        flash(f"API Key '{new_key.name}' registered successfully! {exp_note}.", 'success')
         return redirect(url_for('api_keys.index'))
         
     return render_template(
@@ -221,8 +223,18 @@ def edit(key_id):
         key.openai_project = encrypt_value(project_name) if project_name else None
         key.provider_key_id = encrypt_value(provider_key_id) if provider_key_id else None
         key.workspace_id = encrypt_value(workspace_id) if workspace_id else None
-        
-        # NOTE: expires_at is NOT editable (fixed 30 days from creation)
+
+        no_expiry = bool(request.form.get('no_expiry'))
+        if no_expiry:
+            key.expires_at = None
+            key.next_rotation_at = None
+            key.rotation_interval_days = 0
+        elif key.expires_at is None:
+            now = datetime.now(timezone.utc)
+            key.expires_at = now + timedelta(days=30)
+            key.next_rotation_at = now + timedelta(days=30)
+            key.rotation_interval_days = 30
+
         db.session.commit()
         
         log_audit(
