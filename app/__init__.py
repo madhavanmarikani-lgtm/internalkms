@@ -131,7 +131,7 @@ def create_app(config_name=None):
         from datetime import timezone
         from zoneinfo import ZoneInfo
         dt = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-        return dt.astimezone(ZoneInfo('Asia/Kolkata')).strftime('%Y-%m-%d %H:%M IST')
+        return dt.astimezone(ZoneInfo('Asia/Kolkata')).strftime('%Y-%m-%d %I:%M %p IST')
 
     @app.errorhandler(404)
     def page_not_found(error):
