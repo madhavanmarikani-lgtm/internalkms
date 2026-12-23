@@ -424,6 +424,7 @@ def test_multi_llm_langfuse_spend_splitting():
             {'providedModelName': 'text-embedding-3-small', 'sum_totalCost': 0.05},
             {'providedModelName': 'gemini-2.5-flash', 'sum_totalCost': 0.25},
             {'providedModelName': 'claude-sonnet-4-6', 'sum_totalCost': 1.10},
+            {'providedModelName': 'kling/v4.5-preview/text-to-video', 'sum_totalCost': 0.984},
         ]
     }).encode('utf-8')
 
@@ -441,10 +442,12 @@ def test_multi_llm_langfuse_spend_splitting():
         ok1, res_openai = fetch_langfuse_spend('pk', 'sk', provider='OpenAI', include_unmatched=False)
         ok2, res_google = fetch_langfuse_spend('pk', 'sk', provider='Google', include_unmatched=False)
         ok3, res_claude = fetch_langfuse_spend('pk', 'sk', provider='Claude', include_unmatched=False)
+        ok4, res_fal = fetch_langfuse_spend('pk', 'sk', provider='Fal AI', include_unmatched=False)
 
     assert ok1 and abs(res_openai['total_cost'] - 0.55) < 1e-9
     assert ok2 and abs(res_google['total_cost'] - 0.25) < 1e-9
     assert ok3 and abs(res_claude['total_cost'] - 1.10) < 1e-9
+    assert ok4 and abs(res_fal['total_cost'] - 0.984) < 1e-9
 
 
 def test_backend_auto_alert_email_and_dedup(webhook_app):

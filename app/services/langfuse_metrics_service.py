@@ -33,9 +33,9 @@ PROVIDER_MODEL_PREFIXES = {
     'openai': ('gpt-', 'o1', 'o3', 'o4', 'text-embedding-', 'omni-moderation', 'whisper', 'tts-', 'dall-e'),
     'google': ('gemini-', 'gemma-', 'veo-', 'lyria-', 'deep-research'),
     'claude': ('claude-',),
-    'kling': ('kling-',),
+    'kling': ('kling-', 'kling/'),
     'seedance': ('seedance-', 'dreamina-'),
-    'fal ai': ('fal-', 'flux'),
+    'fal ai': ('fal-', 'fal/', 'flux', 'kling-', 'kling/', 'dreamina', 'seedance'),
 }
 
 
