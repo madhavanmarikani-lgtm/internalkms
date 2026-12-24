@@ -27,6 +27,20 @@ def get_sync_interval_hours(default=4) -> int:
         return default
 
 
+def get_next_langfuse_sync_time():
+    """Return the next scheduled Langfuse sync datetime (UTC), or None if scheduler is not active."""
+    global _scheduler
+    if _scheduler is not None and _scheduler.running:
+        times = []
+        for job_id in ('hourly_langfuse_spend_sync', 'daily_eod_langfuse_spend_snapshot'):
+            job = _scheduler.get_job(job_id)
+            if job is not None and job.next_run_time is not None:
+                times.append(job.next_run_time)
+        if times:
+            return min(times)
+    return None
+
+
 def reschedule_langfuse_sync(hours: int):
     """Update the Langfuse auto-sync interval live if scheduler is running."""
     global _scheduler

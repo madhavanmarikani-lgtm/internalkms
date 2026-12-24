@@ -233,6 +233,9 @@
             {% if k.langfuse_last_synced_at %}
               &bull; Synced: <span class="text-dark fw-medium">{{ k.langfuse_last_synced_at | ist }}</span>
             {% endif %}
+            {% if item.next_sync_at %}
+              &bull; Next Sync: <span class="text-primary fw-medium">{{ item.next_sync_at | ist }}</span>
+            {% endif %}
           </div>
           <div class="d-flex gap-1">
             {% if item.has_api_creds %}

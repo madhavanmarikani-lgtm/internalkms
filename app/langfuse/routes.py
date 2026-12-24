@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
@@ -8,6 +8,7 @@ from app.models import APIKeyMetadata, Application, LangfuseAlertLog, LangfuseUs
 from app.services.audit_service import log_audit
 from app.services.crypto_service import encrypt_value
 from app.services.langfuse_metrics_service import WINDOW_LABELS, format_usd, sync_all_langfuse_keys, sync_key_usage
+from app.services.scheduler_service import get_next_langfuse_sync_time
 
 langfuse_bp = Blueprint('langfuse', __name__, url_prefix='/langfuse')
 
@@ -54,6 +55,7 @@ def index():
     )
 
     # Build per-key webhook cards (covers UAT & Production separately)
+    scheduler_next_sync = get_next_langfuse_sync_time()
     key_cards = []
     for k in active_keys:
         latest_alert = k.langfuse_alerts.order_by(LangfuseAlertLog.received_at.desc()).first()
@@ -61,6 +63,20 @@ def index():
         has_custom = bool(k.langfuse_webhook_secret)
         has_app_secret = bool(k.application and k.application.langfuse_webhook_secret)
         has_api_creds = bool(k.langfuse_public_key and k.langfuse_secret_key)
+
+        if scheduler_next_sync is not None:
+            next_sync_at = scheduler_next_sync
+        elif k.langfuse_last_synced_at is not None:
+            last_sync_utc = (
+                k.langfuse_last_synced_at.replace(tzinfo=timezone.utc)
+                if k.langfuse_last_synced_at.tzinfo is None
+                else k.langfuse_last_synced_at.astimezone(timezone.utc)
+            )
+            candidate = last_sync_utc + timedelta(hours=sync_interval_hours)
+            next_sync_at = candidate if candidate > now else (now + timedelta(hours=sync_interval_hours))
+        else:
+            next_sync_at = now + timedelta(hours=sync_interval_hours)
+
         key_cards.append({
             'key': k,
             'webhook_url': f"{base_url}/webhooks/langfuse/key/{k.id}",
@@ -70,6 +86,7 @@ def index():
             'window_label': WINDOW_LABELS.get(k.langfuse_window or '1d', 'Daily (1d)'),
             'latest_alert': latest_alert,
             'unack_count': key_unack,
+            'next_sync_at': next_sync_at,
         })
 
     query = LangfuseAlertLog.query
