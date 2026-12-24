@@ -137,6 +137,12 @@
       {% if current_user.is_authenticated and current_user.is_admin %}
       <li class="nav-section-title">Administration</li>
       <li>
+        <a href="{{ url_for('admin.users') }}" class="nav-item-link {% if request.endpoint == 'admin.users' %}active{% endif %}">
+          <i data-lucide="users"></i>
+          <span>User Management</span>
+        </a>
+      </li>
+      <li>
         <a href="{{ url_for('admin.email_monitoring') }}" class="nav-item-link {% if request.endpoint == 'admin.email_monitoring' %}active{% endif %}">
           <i data-lucide="mail"></i>
           <span>Email Monitoring</span>
