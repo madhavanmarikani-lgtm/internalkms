@@ -21,7 +21,8 @@ def log_audit(action, resource_type, resource_id=None, details=None, user=None, 
         ip = ip_address
         if not ip:
             try:
-                ip = request.headers.get('X-Forwarded-For', request.remote_addr)
+                raw_ip = request.headers.get('X-Forwarded-For') or request.remote_addr or '127.0.0.1'
+                ip = raw_ip.split(',')[0].strip()
             except Exception:
                 ip = '127.0.0.1'
                 
