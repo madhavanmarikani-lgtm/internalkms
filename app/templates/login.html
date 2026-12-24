@@ -6,6 +6,12 @@
   <title>Sign In - {{ global_app_title or 'AI Key Manager' }}</title>
 
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}?v=4">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/favicon.png') }}?v=4">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Sign In - {{ global_app_title or 'AI Key Manager' }}">
+  <meta property="og:description" content="Enterprise AI Credential Governance, Lifecycle Monitoring &amp; Langfuse Spend Tracking.">
+  <meta property="og:image" content="{{ url_for('static', filename='images/favicon.png', _external=True) }}?v=4">
+  <meta property="og:url" content="{{ request.url }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">

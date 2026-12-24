@@ -12,6 +12,12 @@
   </script>
 
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}?v=4">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/favicon.png') }}?v=4">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ global_app_title or 'AI Key Manager' }}">
+  <meta property="og:description" content="Enterprise AI Credential Governance, Lifecycle Monitoring &amp; Langfuse Spend Tracking.">
+  <meta property="og:image" content="{{ url_for('static', filename='images/favicon.png', _external=True) }}?v=4">
+  <meta property="og:url" content="{{ request.url }}">
   <meta name="csrf-token" content="{{ csrf_token() }}">
 
   <!-- Google Fonts: Inter -->
