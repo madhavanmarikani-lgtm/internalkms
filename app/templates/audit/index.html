@@ -17,7 +17,7 @@
 <!-- Filter Bar -->
 <div class="card card-custom p-3 mb-4">
   <form method="GET" action="{{ url_for('audit.index') }}" class="row g-2 align-items-end">
-    <div class="col-md-2">
+    <div class="col-md-2 col-sm-6">
       <label class="form-label small fw-medium text-muted mb-1">Search</label>
       <div class="input-group input-group-sm">
         <span class="input-group-text bg-light border-end-0 text-muted"><i data-lucide="search" style="width: 14px; height: 14px;"></i></span>
@@ -60,7 +60,7 @@
       <input type="date" class="form-control form-control-sm" name="date_to" value="{{ date_to }}">
     </div>
 
-    <div class="col-md-1 d-flex gap-1">
+    <div class="col-md-1 col-sm-12 d-flex gap-1">
       <button type="submit" class="btn btn-sm btn-primary w-100">Filter</button>
       <a href="{{ url_for('audit.index') }}" class="btn btn-sm btn-light border" title="Reset"><i data-lucide="x" style="width: 14px; height: 14px;"></i></a>
     </div>
