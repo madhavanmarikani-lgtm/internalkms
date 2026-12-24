@@ -73,7 +73,7 @@
     <table class="table table-saas mb-0">
       <thead>
         <tr>
-          <th>Timestamp (UTC)</th>
+          <th>Timestamp (IST)</th>
           <th>User</th>
           <th>Action</th>
           <th>Resource</th>
@@ -85,7 +85,7 @@
         {% if logs %}
           {% for log in logs %}
           <tr>
-            <td class="text-muted font-monospace text-nowrap" style="font-size: 0.78rem;">{{ log.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+            <td class="text-muted font-monospace text-nowrap" style="font-size: 0.78rem;">{{ log.timestamp | ist }}</td>
             <td><span class="badge badge-soft-slate">{{ log.username }}</span></td>
             <td>
               <span class="badge {% if 'DELETE' in log.action or 'REVOKE' in log.action or 'FAILED' in log.action %}badge-soft-danger{% elif 'CREATE' in log.action or 'ROTAT' in log.action %}badge-soft-success{% elif 'LOGIN' in log.action %}badge-soft-primary{% else %}badge-soft-slate{% endif %}">

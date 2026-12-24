@@ -47,7 +47,7 @@
   <div class="col-sm-6 col-xl-3">
     <div class="kpi-card h-100" style="border-top: 3px solid #16A34A;">
       <div class="d-flex align-items-center justify-content-between mb-3">
-        <span class="text-muted small fw-semibold">Alerts Today (UTC)</span>
+        <span class="text-muted small fw-semibold">Alerts Today (IST)</span>
         <div class="stat-icon-box" style="background: #DCFCE7; color: #16A34A;">
           <i data-lucide="activity"></i>
         </div>
@@ -137,7 +137,7 @@
     </h6>
     <div class="d-flex flex-wrap align-items-center gap-2">
       <span class="small text-muted">
-        Auto-sync: <span class="badge bg-primary-subtle text-primary border">Every 4 hrs + 23:55 IST</span> &bull;
+        Auto-sync: <span class="badge bg-primary-subtle text-primary border">Every {{ sync_interval_hours }} hr{{ 's' if sync_interval_hours != 1 else '' }} + 11:55 PM IST</span> &bull;
         Global fallback secret (<code>LANGFUSE_WEBHOOK_SECRET</code>):
         {% if global_secret_set %}
           <span class="badge badge-soft-success">Configured</span>
@@ -372,7 +372,7 @@
     <table class="table table-saas mb-0 align-middle">
       <thead>
         <tr>
-          <th>Received (UTC)</th>
+          <th>Received (IST)</th>
           <th>Project / Key</th>
           <th>Event</th>
           <th>Usage / Limit</th>
@@ -386,7 +386,7 @@
         {% if alerts %}
           {% for al in alerts %}
           <tr class="{% if not al.is_acknowledged %}row-expiring-7d{% endif %}">
-            <td class="text-muted text-nowrap small">{{ al.received_at.strftime('%Y-%m-%d %H:%M') if al.received_at else '-' }}</td>
+            <td class="text-muted text-nowrap small">{{ al.received_at | ist if al.received_at else '-' }}</td>
             <td>
               <div class="fw-semibold text-dark">{{ al.project_name }}</div>
               {% if al.key_metadata %}

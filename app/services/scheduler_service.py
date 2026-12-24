@@ -18,6 +18,29 @@ def _shutdown_scheduler():
             pass
 
 
+def get_sync_interval_hours(default=4) -> int:
+    try:
+        from app.models import SystemSetting
+        val = int(SystemSetting.get_value('langfuse_sync_interval_hours', str(default)) or default)
+        return max(1, min(24, val))
+    except Exception:
+        return default
+
+
+def reschedule_langfuse_sync(hours: int):
+    """Update the Langfuse auto-sync interval live if scheduler is running."""
+    global _scheduler
+    safe_hours = max(1, min(24, int(hours or 4)))
+    if _scheduler is not None and _scheduler.running:
+        job = _scheduler.get_job('hourly_langfuse_spend_sync')
+        if job is not None:
+            _scheduler.reschedule_job(
+                'hourly_langfuse_spend_sync',
+                trigger=IntervalTrigger(hours=safe_hours),
+            )
+    return safe_hours
+
+
 def init_scheduler(app):
     """
     Starts the APScheduler BackgroundScheduler to send daily expiry reminders
@@ -45,6 +68,10 @@ def init_scheduler(app):
             from app.services.langfuse_metrics_service import sync_all_langfuse_keys
             sync_all_langfuse_keys()
 
+    sync_hours = 4
+    with app.app_context():
+        sync_hours = get_sync_interval_hours(4)
+
     _scheduler = BackgroundScheduler(timezone=ZoneInfo('Asia/Kolkata'))
     _scheduler.add_job(
         func=_daily_job,
@@ -54,7 +81,7 @@ def init_scheduler(app):
     )
     _scheduler.add_job(
         func=_langfuse_sync_job,
-        trigger=IntervalTrigger(hours=4),
+        trigger=IntervalTrigger(hours=sync_hours),
         id='hourly_langfuse_spend_sync',
         replace_existing=True
     )

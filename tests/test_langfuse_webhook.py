@@ -570,3 +570,41 @@ def test_metrics_429_falls_back_to_observations():
     assert ok_o and abs(res_o['total_cost'] - 0.0023565) < 1e-9
     assert ok_c and abs(res_c['total_cost'] - 0.02073) < 1e-9
     assert ok_g and abs(res_g['total_cost'] - 0.0039483) < 1e-9
+
+
+def test_admin_configurable_langfuse_sync_interval(webhook_app, client):
+    from app.models import SystemSetting, User
+
+    with webhook_app.app_context():
+        admin = User(username='sync_admin', email='sa@example.com', role='Admin', is_active_account=True)
+        admin.set_password('AdminPass123')
+        db.session.add(admin)
+        db.session.commit()
+
+    login_page = client.get('/login')
+    client.post(
+        '/login',
+        data={'csrf_token': _extract_csrf(login_page.data), 'username': 'sync_admin', 'password': 'AdminPass123'},
+        follow_redirects=True,
+    )
+    settings_page = client.get('/admin/settings')
+    res = client.post(
+        '/admin/settings',
+        data={
+            'csrf_token': _extract_csrf(settings_page.data),
+            'app_title': 'AI Key Manager',
+            'expiry_notice_days': '30',
+            'expiry_warning_days': '14',
+            'expiry_critical_days': '7',
+            'alert_recipient_emails': 'ops@example.com',
+            'langfuse_sync_interval_hours': '6',
+        },
+        follow_redirects=True,
+    )
+    assert res.status_code == 200
+    with webhook_app.app_context():
+        assert SystemSetting.get_value('langfuse_sync_interval_hours') == '6'
+
+    dash = client.get('/langfuse/dashboard')
+    assert dash.status_code == 200
+    assert b'Every 6 hrs' in dash.data

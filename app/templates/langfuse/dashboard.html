@@ -70,8 +70,8 @@
         <span class="small fw-semibold text-muted">Auto-Sync</span>
         <i data-lucide="clock" class="text-warning"></i>
       </div>
-      <div class="h4 fw-bold mb-0">Every 4 hrs</div>
-      <div class="small text-muted mt-1">+ Daily EOD snapshot at 23:55 IST</div>
+      <div class="h4 fw-bold mb-0">Every {{ sync_interval_hours }} hr{{ 's' if sync_interval_hours != 1 else '' }}</div>
+      <div class="small text-muted mt-1">+ Daily EOD snapshot at 11:55 PM IST</div>
     </div>
   </div>
 </div>

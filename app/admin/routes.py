@@ -142,12 +142,21 @@ def settings():
         warning_days = request.form.get('expiry_warning_days', '14').strip()
         critical_days = request.form.get('expiry_critical_days', '7').strip()
         alert_recipients = request.form.get('alert_recipient_emails', '').strip()
-        
+        raw_sync_hours = request.form.get('langfuse_sync_interval_hours', '4').strip()
+        try:
+            sync_hours = max(1, min(24, int(raw_sync_hours)))
+        except ValueError:
+            sync_hours = 4
+
         SystemSetting.set_value('app_title', app_title, 'Application header title')
         SystemSetting.set_value('expiry_notice_days', notice_days, 'Days threshold for notice alert')
         SystemSetting.set_value('expiry_warning_days', warning_days, 'Days threshold for warning alert')
         SystemSetting.set_value('expiry_critical_days', critical_days, 'Days threshold for critical alert')
         SystemSetting.set_value('alert_recipient_emails', alert_recipients, 'Comma-separated alert recipient emails')
+        SystemSetting.set_value('langfuse_sync_interval_hours', str(sync_hours), 'Langfuse auto-sync interval in hours')
+
+        from app.services.scheduler_service import reschedule_langfuse_sync
+        reschedule_langfuse_sync(sync_hours)
         
         log_audit(
             action='SETTINGS_UPDATED',
@@ -173,6 +182,7 @@ def settings():
         'expiry_warning_days': SystemSetting.get_value('expiry_warning_days', '14'),
         'expiry_critical_days': SystemSetting.get_value('expiry_critical_days', '7'),
         'alert_recipient_emails': active_recipients,
+        'langfuse_sync_interval_hours': SystemSetting.get_value('langfuse_sync_interval_hours', '4'),
     }
     return render_template(
         'admin/settings.html',

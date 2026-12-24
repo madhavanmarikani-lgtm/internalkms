@@ -4,7 +4,7 @@ from flask import Blueprint, current_app, flash, redirect, render_template, requ
 from flask_login import current_user, login_required
 from app.auth.decorators import admin_required
 from app.extensions import db
-from app.models import APIKeyMetadata, Application, LangfuseAlertLog, LangfuseUsageHistory
+from app.models import APIKeyMetadata, Application, LangfuseAlertLog, LangfuseUsageHistory, SystemSetting
 from app.services.audit_service import log_audit
 from app.services.crypto_service import encrypt_value
 from app.services.langfuse_metrics_service import WINDOW_LABELS, format_usd, sync_all_langfuse_keys, sync_key_usage
@@ -38,7 +38,8 @@ def index():
         base_url = f"{proto}://{host}".rstrip('/')
 
     now = datetime.now(timezone.utc)
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_start = now.astimezone(ZoneInfo('Asia/Kolkata')).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    sync_interval_hours = int(SystemSetting.get_value('langfuse_sync_interval_hours', '4') or 4)
 
     total_alerts = LangfuseAlertLog.query.count()
     unack_alerts = LangfuseAlertLog.query.filter_by(is_acknowledged=False).count()
@@ -167,6 +168,7 @@ def index():
         total_keys=len(active_keys),
         global_secret_set=global_secret_set,
         window_labels=WINDOW_LABELS,
+        sync_interval_hours=sync_interval_hours,
         generic_webhook_url=f"{base_url}/webhooks/langfuse",
         current_app_filter=app_filter,
         current_env=env_filter,
@@ -311,6 +313,7 @@ def dashboard():
 
     app_chart_labels = [item['app'].name for item in app_cards if item['total_spend'] > 0]
     app_chart_values = [float(item['total_spend']) for item in app_cards if item['total_spend'] > 0]
+    sync_interval_hours = int(SystemSetting.get_value('langfuse_sync_interval_hours', '4') or 4)
 
     return render_template(
         'langfuse/dashboard.html',
@@ -328,6 +331,7 @@ def dashboard():
         current_month=month_filter,
         available_days=available_days,
         current_day=day_filter,
+        sync_interval_hours=sync_interval_hours,
     )
 
 

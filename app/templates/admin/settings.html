@@ -47,11 +47,22 @@
           </div>
 
           <!-- Alert Recipients (Editable in Admin Panel) -->
-          <h6 class="fw-bold text-primary mb-3 border-bottom pb-2">3. Alert Email Recipients</h6>
-          <div class="mb-4">
-            <label class="form-label small fw-semibold">Recipient Email Address(es)</label>
-            <input type="text" class="form-control font-monospace" name="alert_recipient_emails" value="{{ settings.alert_recipient_emails }}" placeholder="e.g. admin@company.com, ops@company.com">
-            <div class="form-text small">Comma-separated email IDs that receive 7-day expiry alerts.</div>
+          <h6 class="fw-bold text-primary mb-3 border-bottom pb-2">3. Alert Email Recipients &amp; Langfuse Auto-Sync</h6>
+          <div class="row g-3 mb-4">
+            <div class="col-md-8">
+              <label class="form-label small fw-semibold">Recipient Email Address(es)</label>
+              <input type="text" class="form-control font-monospace" name="alert_recipient_emails" value="{{ settings.alert_recipient_emails }}" placeholder="e.g. admin@company.com, ops@company.com">
+              <div class="form-text small">Comma-separated email IDs that receive 7-day expiry &amp; Langfuse alerts.</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Langfuse Auto-Sync Interval</label>
+              <select class="form-select" name="langfuse_sync_interval_hours">
+                {% for h in [1, 2, 3, 4, 6, 8, 12, 24] %}
+                <option value="{{ h }}" {% if settings.langfuse_sync_interval_hours|string == h|string %}selected{% endif %}>Every {{ h }} hour{{ 's' if h != 1 else '' }}</option>
+                {% endfor %}
+              </select>
+              <div class="form-text small">Background sync frequency (+ daily EOD at 11:55 PM IST).</div>
+            </div>
           </div>
 
           <div class="d-flex justify-content-end gap-2 pt-3 border-top">

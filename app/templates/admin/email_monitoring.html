@@ -142,7 +142,7 @@
     <table class="table table-saas mb-0">
       <thead>
         <tr>
-          <th>Sent At (UTC)</th>
+          <th>Sent At (IST)</th>
           <th>Trigger</th>
           <th>Key Name</th>
           <th>Recipients</th>
@@ -154,7 +154,7 @@
         {% if logs %}
           {% for log in logs %}
           <tr>
-            <td class="text-muted font-monospace text-nowrap" style="font-size: 0.78rem;">{{ log.sent_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+            <td class="text-muted font-monospace text-nowrap" style="font-size: 0.78rem;">{{ log.sent_at | ist }}</td>
             <td><span class="badge badge-soft-primary">{{ log.trigger_type }}</span></td>
             <td class="fw-medium text-dark">{{ log.key_name or '-' }}</td>
             <td class="font-monospace" style="font-size: 0.78rem;">{{ log.recipients }}</td>

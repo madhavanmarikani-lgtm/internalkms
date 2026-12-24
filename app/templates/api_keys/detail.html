@@ -186,7 +186,7 @@
         {% if rotations %}
           {% for rot in rotations %}
           <tr>
-            <td>{{ rot.rotation_date.strftime('%Y-%m-%d %H:%M') }}</td>
+            <td>{{ rot.rotation_date | ist }}</td>
             <td><span class="badge badge-soft-slate">{{ rot.rotated_by.username if rot.rotated_by else 'System' }}</span></td>
             <td>{{ rot.reason }}</td>
           </tr>

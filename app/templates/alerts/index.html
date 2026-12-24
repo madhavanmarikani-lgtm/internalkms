@@ -99,11 +99,11 @@
               {% endif %}
             </td>
             <td class="text-dark">{{ alert.message }}</td>
-            <td class="text-muted text-nowrap">{{ alert.triggered_at.strftime('%Y-%m-%d %H:%M') }} UTC</td>
+            <td class="text-muted text-nowrap">{{ alert.triggered_at | ist }}</td>
             <td>
               {% if alert.is_acknowledged %}
                 <span class="badge badge-soft-slate">
-                  Acked by {{ alert.acknowledged_by }} ({{ alert.acknowledged_at.strftime('%m-%d %H:%M') if alert.acknowledged_at else '' }})
+                  Acked by {{ alert.acknowledged_by }} ({{ alert.acknowledged_at | ist if alert.acknowledged_at else '' }})
                 </span>
               {% else %}
                 <span class="badge badge-soft-danger">Pending</span>
