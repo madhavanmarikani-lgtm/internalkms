@@ -169,8 +169,8 @@
         </span>
       {% endif %}
       <div class="btn-group btn-group-sm" role="group" aria-label="Comparison Range">
-        <button type="button" class="btn btn-primary active" id="btnRange2M">2M</button>
-        <button type="button" class="btn btn-outline-primary" id="btnRange6M">6M Trend</button>
+        <button type="button" class="btn btn-outline-primary" id="btnRange2M">2M</button>
+        <button type="button" class="btn btn-primary active" id="btnRange6M">6M Trend</button>
       </div>
     </div>
   </div>
@@ -452,7 +452,8 @@ document.addEventListener('DOMContentLoaded', () => {
     data: ds.data,
     backgroundColor: sixPalette[idx % sixPalette.length],
     borderRadius: 4,
-    maxBarThickness: 38
+    barThickness: 18,
+    maxBarThickness: 20
   }));
 
   const momCtx = document.getElementById('momComparisonChart');
@@ -524,7 +525,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  renderComparisonChart('2m');
+  renderComparisonChart('6m');
 
   if (btnRange2M && btnRange6M) {
     btnRange2M.addEventListener('click', () => {
@@ -532,7 +533,7 @@ document.addEventListener('DOMContentLoaded', () => {
       btnRange2M.classList.add('active');
       btnRange6M.classList.replace('btn-primary', 'btn-outline-primary');
       btnRange6M.classList.remove('active');
-      renderComparisonChart('2m');
+      renderComparisonChart('6m');
     });
     btnRange6M.addEventListener('click', () => {
       btnRange6M.classList.replace('btn-outline-primary', 'btn-primary');
