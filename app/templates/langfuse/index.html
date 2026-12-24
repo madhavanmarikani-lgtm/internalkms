@@ -220,40 +220,58 @@
           </div>
         </div>
 
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 pt-2 border-top mt-1">
-          <div class="small text-muted" style="font-size: 0.71rem;">
+        <!-- Sync Schedule Strip -->
+        <div class="d-flex flex-column gap-1 px-2 py-1 rounded bg-white border mb-2" style="font-size: 0.72rem;">
+          <div class="d-flex justify-content-between align-items-center gap-2">
+            <span class="text-muted d-inline-flex align-items-center gap-1 text-nowrap">
+              <i data-lucide="check-circle-2" style="width: 11px; height: 11px;"></i>
+              <span>Last Sync</span>
+            </span>
+            <span class="font-monospace fw-medium text-dark text-nowrap">
+              {{ (k.langfuse_last_synced_at | ist) if k.langfuse_last_synced_at else 'Not synced yet' }}
+            </span>
+          </div>
+          {% if item.next_sync_at %}
+          <div class="d-flex justify-content-between align-items-center gap-2 border-top pt-1">
+            <span class="text-muted d-inline-flex align-items-center gap-1 text-nowrap">
+              <i data-lucide="clock" class="text-primary" style="width: 11px; height: 11px;"></i>
+              <span>Next Sync</span>
+            </span>
+            <span class="font-monospace fw-semibold text-primary text-nowrap">
+              {{ item.next_sync_at | ist }}
+            </span>
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+          <div class="d-flex flex-wrap align-items-center gap-1" style="font-size: 0.71rem;">
             {% if k.langfuse_alerts_enabled %}
-              <span class="text-success fw-medium">Auto-Alerts On</span>
+              <span class="badge bg-success-subtle text-success border border-success-subtle fw-medium">Auto-Alerts On</span>
             {% else %}
-              <span>Alerts Paused</span>
+              <span class="badge bg-light text-muted border fw-medium">Alerts Paused</span>
             {% endif %}
             {% if item.has_custom_secret %}
-              &bull; <span class="text-muted">Custom secret set</span>
-            {% endif %}
-            {% if k.langfuse_last_synced_at %}
-              &bull; Synced: <span class="text-dark fw-medium">{{ k.langfuse_last_synced_at | ist }}</span>
-            {% endif %}
-            {% if item.next_sync_at %}
-              &bull; Next Sync: <span class="text-primary fw-medium">{{ item.next_sync_at | ist }}</span>
+              <span class="badge bg-light text-muted border fw-normal" title="Custom webhook secret configured">Custom secret set</span>
             {% endif %}
           </div>
-          <div class="d-flex gap-1">
+          <div class="d-flex align-items-center gap-1 ms-auto">
             {% if item.has_api_creds %}
             <form method="POST" action="{{ url_for('langfuse.sync_key_spend', key_id=k.id) }}" class="d-inline">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button type="submit" class="btn btn-sm btn-outline-primary py-0 px-2" title="Sync Live Spend from Langfuse">
-                <i data-lucide="refresh-cw" style="width: 11px; height: 11px;"></i>
+              <button type="submit" class="btn btn-sm btn-outline-primary py-1 px-2 d-inline-flex align-items-center gap-1" title="Sync Live Spend from Langfuse">
+                <i data-lucide="refresh-cw" style="width: 12px; height: 12px;"></i>
                 <span class="small">Sync</span>
               </button>
             </form>
             {% endif %}
             {% if current_user.is_admin %}
-            <button type="button" class="btn btn-sm btn-light border py-0 px-2" data-bs-toggle="modal" data-bs-target="#keyMonitorModal{{ k.id }}" title="Configure API Keys, Limits &amp; Alerts">
-              <i data-lucide="sliders-horizontal" style="width: 11px; height: 11px;"></i>
+            <button type="button" class="btn btn-sm btn-light border py-1 px-2 d-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#keyMonitorModal{{ k.id }}" title="Configure API Keys, Limits &amp; Alerts">
+              <i data-lucide="sliders-horizontal" style="width: 12px; height: 12px;"></i>
               <span class="small">Configure</span>
             </button>
-            <button type="button" class="btn btn-sm btn-light border py-0 px-2" data-bs-toggle="modal" data-bs-target="#keySecretModal{{ k.id }}" title="Optional Webhook URL &amp; Secret">
-              <i data-lucide="webhook" style="width: 11px; height: 11px;"></i>
+            <button type="button" class="btn btn-sm btn-light border py-1 px-2 d-inline-flex align-items-center" data-bs-toggle="modal" data-bs-target="#keySecretModal{{ k.id }}" title="Optional Webhook URL &amp; Secret">
+              <i data-lucide="webhook" style="width: 12px; height: 12px;"></i>
             </button>
             {% endif %}
           </div>
