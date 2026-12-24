@@ -461,6 +461,8 @@ def test_langfuse_mom_comparison(test_client, app):
     assert res.status_code == 200
     assert b'Month-over-Month Comparison (2026-12 vs 2026-11)' in res.data
     assert b'momComparisonChart' in res.data
+    assert b'btnRange6M' in res.data
+    assert b'2026-07' in res.data
 
 
 def test_quick_search_command_palette_api(test_client):

@@ -378,6 +378,60 @@ def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter
     mom_chart_labels = [item['app'].name for item in mom_app_items]
     mom_chart_current = [float(item['total_spend']) for item in mom_app_items]
     mom_chart_prev = [float(item['prev_spend']) for item in mom_app_items]
+
+    # 6-month multi-month trend (oldest -> current selected month)
+    six_month_labels = []
+    cur_y, cur_m = sel_year, sel_month
+    for _ in range(6):
+        six_month_labels.append(f"{cur_y:04d}-{cur_m:02d}")
+        if cur_m == 1:
+            cur_y -= 1
+            cur_m = 12
+        else:
+            cur_m -= 1
+    six_month_labels.reverse()
+    six_y, six_m = map(int, six_month_labels[0].split('-'))
+    six_month_start = date(six_y, six_m, 1)
+
+    six_rows = (
+        LangfuseUsageHistory.query
+        .filter(
+            LangfuseUsageHistory.window == '1d',
+            LangfuseUsageHistory.usage_date >= six_month_start,
+            LangfuseUsageHistory.usage_date < next_month_start,
+        )
+        .all()
+    )
+    app_name_lookup = {a.id: a.name for a in all_applications}
+    key_app_lookup = {k.id: app_name_lookup.get(k.application_id, 'Standalone') for k in active_keys}
+    six_by_app_month = {}
+    app_six_totals = {}
+    for sr in six_rows:
+        if sr.key_id not in allowed_key_ids:
+            continue
+        m_key = sr.usage_date.strftime('%Y-%m')
+        a_name = app_name_lookup.get(sr.application_id) or key_app_lookup.get(sr.key_id, 'Standalone')
+        sp_val = float(sr.spend or 0.0)
+        six_by_app_month.setdefault(a_name, {})[m_key] = six_by_app_month.get(a_name, {}).get(m_key, 0.0) + sp_val
+        app_six_totals[a_name] = app_six_totals.get(a_name, 0.0) + sp_val
+
+    top_six_apps = [name for name, tot in sorted(app_six_totals.items(), key=lambda x: x[1], reverse=True) if tot > 0][:6]
+    other_apps = [name for name in app_six_totals if name not in top_six_apps]
+    six_month_datasets = []
+    for a_name in top_six_apps:
+        six_month_datasets.append({
+            'label': a_name,
+            'data': [float(six_by_app_month.get(a_name, {}).get(m_lbl, 0.0)) for m_lbl in six_month_labels],
+        })
+    if other_apps:
+        six_month_datasets.append({
+            'label': 'Other',
+            'data': [
+                sum(float(six_by_app_month.get(oa, {}).get(m_lbl, 0.0)) for oa in other_apps)
+                for m_lbl in six_month_labels
+            ],
+        })
+
     sync_interval_hours = int(SystemSetting.get_value('langfuse_sync_interval_hours', '4') or 4)
 
     return {
@@ -393,6 +447,8 @@ def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter
         'mom_chart_labels': mom_chart_labels,
         'mom_chart_current': mom_chart_current,
         'mom_chart_prev': mom_chart_prev,
+        'six_month_labels': six_month_labels,
+        'six_month_datasets': six_month_datasets,
         'grand_total_spend': grand_total_spend,
         'prev_grand_total_spend': prev_grand_total_spend,
         'mom_total_pct': mom_total_pct,

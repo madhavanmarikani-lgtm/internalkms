@@ -153,14 +153,14 @@
   </div>
 </div>
 
-<!-- Month-over-Month (MoM) Comparison Chart -->
+<!-- Month-over-Month (MoM) & 6-Month Comparison Chart -->
 <div class="card card-custom p-4 mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
       <i data-lucide="git-compare" class="text-primary"></i>
-      <span>Month-over-Month Comparison ({{ current_month }} vs {{ prev_month }})</span>
+      <span id="momChartHeading">Month-over-Month Comparison ({{ current_month }} vs {{ prev_month }})</span>
     </h6>
-    <div class="d-flex align-items-center gap-2 small">
+    <div class="d-flex flex-wrap align-items-center gap-2 small">
       <span class="badge bg-primary-subtle text-primary border">{{ current_month }}: {{ grand_total_spend | usd }}</span>
       <span class="badge bg-light text-muted border">{{ prev_month }}: {{ prev_grand_total_spend | usd }}</span>
       {% if mom_total_pct is not none %}
@@ -168,6 +168,10 @@
           {{ '+' if mom_total_pct > 0 else '' }}{{ mom_total_pct }}%
         </span>
       {% endif %}
+      <div class="btn-group btn-group-sm" role="group" aria-label="Comparison Range">
+        <button type="button" class="btn btn-primary active" id="btnRange2M">2M</button>
+        <button type="button" class="btn btn-outline-primary" id="btnRange6M">6M Trend</button>
+      </div>
     </div>
   </div>
   <div style="position: relative; height: 240px;">
@@ -440,33 +444,61 @@ document.addEventListener('DOMContentLoaded', () => {
   const momLabels = {{ (mom_chart_labels or []) | tojson }};
   const momCurrent = {{ (mom_chart_current or []) | tojson }};
   const momPrev = {{ (mom_chart_prev or []) | tojson }};
+  const sixLabels = {{ (six_month_labels or []) | tojson }};
+  const sixRawDatasets = {{ (six_month_datasets or []) | tojson }};
+  const sixPalette = ['#2563EB', '#16A34A', '#F59E0B', '#DC2626', '#7C3AED', '#0EA5E9', '#64748B'];
+  const sixDatasets = sixRawDatasets.map((ds, idx) => ({
+    label: ds.label,
+    data: ds.data,
+    backgroundColor: sixPalette[idx % sixPalette.length],
+    borderRadius: 4,
+    maxBarThickness: 38
+  }));
+
   const momCtx = document.getElementById('momComparisonChart');
-  if (momCtx && typeof Chart !== 'undefined') {
-    new Chart(momCtx.getContext('2d'), {
+  const momHeading = document.getElementById('momChartHeading');
+  const btnRange2M = document.getElementById('btnRange2M');
+  const btnRange6M = document.getElementById('btnRange6M');
+  let momChartInstance = null;
+
+  function renderComparisonChart(mode) {
+    if (!momCtx || typeof Chart === 'undefined') return;
+    if (momChartInstance) momChartInstance.destroy();
+
+    const is6M = mode === '6m';
+    if (momHeading) {
+      momHeading.textContent = is6M
+        ? `6-Month Spend Trend (${sixLabels[0] || ''} to ${sixLabels[sixLabels.length - 1] || ''})`
+        : {{ ('Month-over-Month Comparison (' ~ current_month ~ ' vs ' ~ prev_month ~ ')') | tojson }};
+    }
+
+    momChartInstance = new Chart(momCtx.getContext('2d'), {
       type: 'bar',
-      data: {
-        labels: momLabels,
-        datasets: [
-          {
-            label: {{ prev_month | tojson }},
-            data: momPrev,
-            backgroundColor: 'rgba(148, 163, 184, 0.6)',
-            borderColor: '#64748B',
-            borderWidth: 1,
-            borderRadius: 5,
-            maxBarThickness: 28
+      data: is6M
+        ? { labels: sixLabels, datasets: sixDatasets }
+        : {
+            labels: momLabels,
+            datasets: [
+              {
+                label: {{ prev_month | tojson }},
+                data: momPrev,
+                backgroundColor: 'rgba(148, 163, 184, 0.6)',
+                borderColor: '#64748B',
+                borderWidth: 1,
+                borderRadius: 5,
+                maxBarThickness: 28
+              },
+              {
+                label: {{ current_month | tojson }},
+                data: momCurrent,
+                backgroundColor: 'rgba(37, 99, 235, 0.82)',
+                borderColor: '#2563EB',
+                borderWidth: 1,
+                borderRadius: 5,
+                maxBarThickness: 28
+              }
+            ]
           },
-          {
-            label: {{ current_month | tojson }},
-            data: momCurrent,
-            backgroundColor: 'rgba(37, 99, 235, 0.82)',
-            borderColor: '#2563EB',
-            borderWidth: 1,
-            borderRadius: 5,
-            maxBarThickness: 28
-          }
-        ]
-      },
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -479,7 +511,9 @@ document.addEventListener('DOMContentLoaded', () => {
           }
         },
         scales: {
+          x: { stacked: is6M },
           y: {
+            stacked: is6M,
             beginAtZero: true,
             ticks: {
               callback: (v) => fmtUsd(v)
@@ -487,6 +521,25 @@ document.addEventListener('DOMContentLoaded', () => {
           }
         }
       }
+    });
+  }
+
+  renderComparisonChart('2m');
+
+  if (btnRange2M && btnRange6M) {
+    btnRange2M.addEventListener('click', () => {
+      btnRange2M.classList.replace('btn-outline-primary', 'btn-primary');
+      btnRange2M.classList.add('active');
+      btnRange6M.classList.replace('btn-primary', 'btn-outline-primary');
+      btnRange6M.classList.remove('active');
+      renderComparisonChart('2m');
+    });
+    btnRange6M.addEventListener('click', () => {
+      btnRange6M.classList.replace('btn-outline-primary', 'btn-primary');
+      btnRange6M.classList.add('active');
+      btnRange2M.classList.replace('btn-primary', 'btn-outline-primary');
+      btnRange2M.classList.remove('active');
+      renderComparisonChart('6m');
     });
   }
 });
