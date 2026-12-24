@@ -286,10 +286,25 @@ def dashboard():
         })
     provider_summary.sort(key=lambda x: x['total_spend'], reverse=True)
 
+    # Daily spend trend across the selected month (sorted chronologically)
+    daily_totals = {}
+    for row in month_rows:
+        d_str = row.usage_date.strftime('%Y-%m-%d')
+        daily_totals[d_str] = daily_totals.get(d_str, 0.0) + float(row.spend or 0.0)
+    daily_trend_labels = sorted(daily_totals.keys())
+    daily_trend_values = [float(daily_totals[d]) for d in daily_trend_labels]
+
+    app_chart_labels = [item['app'].name for item in app_cards if item['total_spend'] > 0]
+    app_chart_values = [float(item['total_spend']) for item in app_cards if item['total_spend'] > 0]
+
     return render_template(
         'langfuse/dashboard.html',
         app_cards=app_cards,
         provider_summary=provider_summary,
+        daily_trend_labels=daily_trend_labels,
+        daily_trend_values=daily_trend_values,
+        app_chart_labels=app_chart_labels,
+        app_chart_values=app_chart_values,
         grand_total_spend=grand_total_spend,
         total_apps=len(app_cards),
         total_keys=len(active_keys),
