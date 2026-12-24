@@ -8,9 +8,15 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
   <div>
     <h3 class="fw-bold mb-1 editorial-title">AI Key Dashboard</h3>
-    <p class="text-muted small mb-0">Real-time governance across OpenAI, Google, Claude, Kling &amp; Seedance credentials.</p>
+    <p class="text-muted small mb-0">Executive overview of credential health, upcoming expirations, and AI spend.</p>
   </div>
-  <div class="d-flex gap-2">
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('api_keys.index') }}" class="btn btn-light border btn-sm px-3 d-inline-flex align-items-center gap-2">
+      <i data-lucide="key-round"></i><span>API Keys ({{ total_keys }})</span>
+    </a>
+    <a href="{{ url_for('langfuse.dashboard') }}" class="btn btn-light border btn-sm px-3 d-inline-flex align-items-center gap-2">
+      <i data-lucide="bar-chart-3"></i><span>Usage Analytics</span>
+    </a>
     {% if current_user.is_admin %}
     <a href="{{ url_for('api_keys.create') }}" class="btn btn-primary btn-sm px-3 d-inline-flex align-items-center gap-2 shadow-sm">
       <i data-lucide="plus"></i><span>Add API Key</span>
@@ -29,9 +35,10 @@
     <div>
       <div class="fw-semibold small">{{ expiring_7d|length }} key(s) expiring within the next 7 days</div>
       <div class="small opacity-75">
-        {% for ek in expiring_7d %}
+        {% for ek in expiring_7d[:5] %}
           <strong>{{ ek.name }}</strong> ({{ ek.provider }} &bull; {{ ek.environment }} &bull; {{ ek.days_until_expiry }}d left){% if not loop.last %}, {% endif %}
         {% endfor %}
+        {% if expiring_7d|length > 5 %} &amp; {{ expiring_7d|length - 5 }} more{% endif %}
       </div>
     </div>
   </div>
@@ -43,62 +50,126 @@
 </div>
 {% endif %}
 
-<!-- 4 KPI Cards -->
+<!-- 4 Executive KPI Cards -->
 <div class="row g-3 mb-4">
   <div class="col-sm-6 col-xl-3">
-    <div class="kpi-card kpi-card-olive h-100">
-      <div class="d-flex align-items-center justify-content-between mb-3">
-        <span class="text-muted small fw-semibold">Total API Keys</span>
-        <div class="stat-icon-box" style="background: #EFF6FF; color: #2563EB;">
-          <i data-lucide="key-round"></i>
+    <a href="{{ url_for('api_keys.index') }}" class="text-decoration-none">
+      <div class="kpi-card kpi-card-olive h-100">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <span class="text-muted small fw-semibold">Total API Keys</span>
+          <div class="stat-icon-box" style="background: #EFF6FF; color: #2563EB;">
+            <i data-lucide="key-round"></i>
+          </div>
         </div>
+        <div class="fs-2 fw-bold lh-1 mb-1 editorial-title text-dark">{{ total_keys }}</div>
+        <div class="small text-muted">{{ active_keys }} active &bull; {{ total_apps }} app(s)</div>
       </div>
-      <div class="fs-2 fw-bold lh-1 mb-1 editorial-title">{{ total_keys }}</div>
-      <div class="small text-muted">Across {{ total_apps }} application(s)</div>
-    </div>
+    </a>
   </div>
 
   <div class="col-sm-6 col-xl-3">
-    <div class="kpi-card kpi-card-olive h-100">
-      <div class="d-flex align-items-center justify-content-between mb-3">
-        <span class="text-muted small fw-semibold">Active Keys</span>
-        <div class="stat-icon-box" style="background: #DCFCE7; color: #16A34A;">
-          <i data-lucide="check-circle-2"></i>
+    <a href="{{ url_for('rotation.index') if current_user.is_admin else url_for('alerts.index') }}" class="text-decoration-none">
+      <div class="kpi-card kpi-card-amber h-100 {% if expiring_7d %}border-danger{% endif %}">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <span class="small fw-semibold {% if expiring_7d %}text-danger{% else %}text-muted{% endif %}">Expiring Soon (&le; 7d)</span>
+          <div class="stat-icon-box" style="background: #FEF3C7; color: #B45309;">
+            <i data-lucide="clock"></i>
+          </div>
         </div>
+        <div class="fs-2 fw-bold lh-1 mb-1 editorial-title" style="color: {% if expiring_7d %}var(--saas-danger){% else %}#B45309{% endif %};">{{ expiring_7d|length }}</div>
+        <div class="small text-muted">{{ expired_keys }} expired &bull; Needs rotation</div>
       </div>
-      <div class="fs-2 fw-bold lh-1 mb-1 editorial-title" style="color: #16A34A;">{{ active_keys }}</div>
-      <div class="small text-muted">Healthy &amp; operational</div>
-    </div>
+    </a>
   </div>
 
   <div class="col-sm-6 col-xl-3">
-    <div class="kpi-card kpi-card-amber h-100 {% if expiring_7d %}border-danger{% endif %}">
-      <div class="d-flex align-items-center justify-content-between mb-3">
-        <span class="small fw-semibold {% if expiring_7d %}text-danger{% else %}text-muted{% endif %}">Expiring Soon (&le; 7d)</span>
-        <div class="stat-icon-box" style="background: #FEF3C7; color: #B45309;">
-          <i data-lucide="clock"></i>
+    <a href="{{ url_for('alerts.index') }}" class="text-decoration-none">
+      <div class="kpi-card kpi-card-terracotta h-100">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <span class="text-muted small fw-semibold">Open Expiry Alerts</span>
+          <div class="stat-icon-box" style="background: #FEE2E2; color: #B91C1C;">
+            <i data-lucide="bell-ring"></i>
+          </div>
         </div>
+        <div class="fs-2 fw-bold lh-1 mb-1 editorial-title" style="color: #B91C1C;">{{ unacked_alerts_count }}</div>
+        <div class="small text-muted">Unacknowledged key alerts</div>
       </div>
-      <div class="fs-2 fw-bold lh-1 mb-1 editorial-title" style="color: {% if expiring_7d %}var(--saas-danger){% else %}#B45309{% endif %};">{{ expiring_7d|length }}</div>
-      <div class="small text-muted">Require attention within 7 days</div>
-    </div>
+    </a>
   </div>
 
   <div class="col-sm-6 col-xl-3">
-    <div class="kpi-card kpi-card-terracotta h-100">
-      <div class="d-flex align-items-center justify-content-between mb-3">
-        <span class="text-muted small fw-semibold">Expired Keys</span>
-        <div class="stat-icon-box" style="background: #FEE2E2; color: #B91C1C;">
-          <i data-lucide="x-octagon"></i>
+    <a href="{{ url_for('langfuse.dashboard') }}" class="text-decoration-none">
+      <div class="kpi-card kpi-card-olive h-100">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <span class="text-muted small fw-semibold">Spend ({{ current_month }})</span>
+          <div class="stat-icon-box" style="background: #DCFCE7; color: #16A34A;">
+            <i data-lucide="dollar-sign"></i>
+          </div>
+        </div>
+        <div class="fs-3 fw-bold lh-1 mb-1 font-monospace text-dark">{{ monthly_spend_total | usd }}</div>
+        <div class="small text-muted d-flex align-items-center gap-2">
+          <span>Synced Langfuse usage</span>
+          {% if mom_spend_pct is not none %}
+            <span class="badge {% if mom_spend_pct > 0 %}bg-danger-subtle text-danger{% elif mom_spend_pct < 0 %}bg-success-subtle text-success{% else %}bg-light text-muted{% endif %} font-monospace">
+              {{ '+' if mom_spend_pct > 0 else '' }}{{ mom_spend_pct }}% MoM
+            </span>
+          {% endif %}
         </div>
       </div>
-      <div class="fs-2 fw-bold lh-1 mb-1 editorial-title" style="color: #B91C1C;">{{ expired_keys }}</div>
-      <div class="small text-muted">Needs renewal or removal</div>
+    </a>
+  </div>
+</div>
+
+<!-- Row 2: Daily AI Spend Trend & Top Spending Applications -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="card card-custom p-4 h-100">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+          <i data-lucide="trending-up" class="text-primary"></i>
+          <span>Daily AI Spend Trend ({{ current_month }})</span>
+        </h6>
+        <a href="{{ url_for('langfuse.dashboard') }}" class="btn btn-sm btn-light border">Full Analytics</a>
+      </div>
+      <div style="position: relative; height: 220px;">
+        <canvas id="dashboardDailySpendChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card card-custom p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+          <i data-lucide="layers" class="text-primary"></i>
+          <span>Top Spending Apps ({{ current_month }})</span>
+        </h6>
+        <a href="{{ url_for('langfuse.dashboard') }}" class="small text-decoration-none">Details &rarr;</a>
+      </div>
+      {% if top_spending_apps %}
+      <div class="d-flex flex-column gap-3">
+        {% for app_item in top_spending_apps %}
+        <div>
+          <div class="d-flex justify-content-between align-items-center small mb-1">
+            <span class="fw-semibold text-dark">{{ app_item.name }}</span>
+            <span class="font-monospace fw-bold text-primary">{{ app_item.spend | usd }} <span class="text-muted fw-normal">({{ app_item.share_pct }}%)</span></span>
+          </div>
+          <div class="progress" style="height: 6px;">
+            <div class="progress-bar bg-primary" style="width: {{ app_item.share_pct }}%;"></div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="text-center py-5 text-muted small">
+        No spend recorded for {{ current_month }} yet.
+      </div>
+      {% endif %}
     </div>
   </div>
 </div>
 
-<!-- Charts Row: Provider Distribution & Key Lifecycle Overview -->
+<!-- Row 3: Provider Distribution & Key Lifecycle Overview -->
 <div class="row g-3 mb-4">
   <div class="col-lg-6">
     <div class="card card-custom p-4 h-100">
@@ -107,9 +178,9 @@
           <i data-lucide="pie-chart" class="text-primary"></i>
           <span>API Provider Distribution</span>
         </h6>
-        <span class="badge badge-soft-slate">Live</span>
+        <span class="badge badge-soft-slate">{{ total_keys }} Keys</span>
       </div>
-      <div style="position: relative; height: 220px;">
+      <div style="position: relative; height: 210px;">
         <canvas id="providerChart"></canvas>
       </div>
     </div>
@@ -124,35 +195,35 @@
         </h6>
         <span class="badge badge-soft-slate">Status</span>
       </div>
-      <div style="position: relative; height: 220px;">
+      <div style="position: relative; height: 210px;">
         <canvas id="lifecycleChart"></canvas>
       </div>
     </div>
   </div>
 </div>
 
-<!-- Upcoming Expirations -->
-<div class="row g-3 mb-4">
-  <div class="{% if current_user.is_admin %}col-lg-6{% else %}col-12{% endif %}">
+<!-- Row 4: Action Items (Upcoming Expirations & Recent Activity / Alerts) -->
+<div class="row g-3">
+  <div class="col-lg-6">
     <div class="card card-custom p-4 h-100">
       <div class="d-flex justify-content-between align-items-center mb-3">
         <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
           <i data-lucide="calendar-clock" class="text-warning"></i>
-          <span>Upcoming Expirations</span>
+          <span>Keys Needing Attention</span>
         </h6>
         <a href="{{ url_for('alerts.index') }}" class="btn btn-sm btn-light border">View Alerts</a>
       </div>
       {% if expiring_7d %}
       <div class="list-group list-group-flush">
-        {% for ek in expiring_7d %}
+        {% for ek in expiring_7d[:5] %}
         <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center border-bottom">
-          <div>
-            <a href="{{ url_for('api_keys.detail', key_id=ek.id) }}" class="fw-semibold text-dark text-decoration-none small">{{ ek.name }}</a>
+          <div class="min-w-0 me-2">
+            <a href="{{ url_for('api_keys.detail', key_id=ek.id) }}" class="fw-semibold text-dark text-decoration-none small d-block text-truncate">{{ ek.name }}</a>
             <div class="text-muted" style="font-size: 0.75rem;">
               {{ ek.provider }} &bull; {{ ek.environment }} &bull; Owner: {{ ek.owner_name }}
             </div>
           </div>
-          <span class="badge badge-soft-danger">{{ ek.days_until_expiry }}d left ({{ ek.expires_at.strftime('%Y-%m-%d') }})</span>
+          <span class="badge badge-soft-danger flex-shrink-0">{{ ek.days_until_expiry }}d left ({{ ek.expires_at.strftime('%Y-%m-%d') }})</span>
         </div>
         {% endfor %}
       </div>
@@ -165,9 +236,9 @@
     </div>
   </div>
 
-  {% if current_user.is_admin %}
   <div class="col-lg-6">
     <div class="card card-custom p-4 h-100">
+      {% if current_user.is_admin %}
       <div class="d-flex justify-content-between align-items-center mb-3">
         <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
           <i data-lucide="activity" class="text-primary"></i>
@@ -179,196 +250,52 @@
       <div class="list-group list-group-flush">
         {% for log in recent_audits[:5] %}
         <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-start border-bottom">
-          <div class="me-2">
+          <div class="me-2 min-w-0">
             <div class="d-flex align-items-center gap-2">
               <span class="badge badge-soft-primary" style="font-size: 0.7rem;">{{ log.action }}</span>
               <span class="small fw-semibold text-dark">{{ log.username }}</span>
             </div>
-            <div class="text-muted text-truncate" style="font-size: 0.76rem; max-width: 380px;" title="{{ log.details }}">
+            <div class="text-muted text-truncate" style="font-size: 0.76rem; max-width: 360px;" title="{{ log.details }}">
               {{ log.details or '-' }}
             </div>
           </div>
-          <span class="text-muted text-nowrap" style="font-size: 0.72rem;">{{ log.timestamp.strftime('%m-%d %H:%M') }}</span>
+          <span class="text-muted text-nowrap" style="font-size: 0.72rem;">{{ log.timestamp | ist }}</span>
         </div>
         {% endfor %}
       </div>
       {% else %}
       <div class="text-center py-4 text-muted small">No recent activity logged.</div>
       {% endif %}
-    </div>
-  </div>
-  {% endif %}
-</div>
-
-<!-- Active Key Registry Table -->
-<div class="card card-custom overflow-hidden">
-  <div class="card-header bg-white py-3 px-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
-    <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
-      <i data-lucide="key-round" class="text-primary"></i>
-      <span>Active Key Registry</span>
-    </h6>
-    <div class="d-flex flex-wrap align-items-center gap-2 ms-md-auto" style="max-width: 420px;">
-      <div class="input-group input-group-sm flex-grow-1" style="min-width: 200px;">
-        <span class="input-group-text bg-light border-end-0 text-muted"><i data-lucide="search" style="width: 14px; height: 14px;"></i></span>
-        <input type="text" id="clientTableSearch" class="form-control border-start-0" placeholder="Search app, key, owner...">
+      {% else %}
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+          <i data-lucide="webhook" class="text-primary"></i>
+          <span>Recent Spend Alerts</span>
+        </h6>
+        <a href="{{ url_for('langfuse.index') }}" class="btn btn-sm btn-light border">View All</a>
       </div>
-      <a href="{{ url_for('api_keys.index') }}" class="btn btn-sm btn-primary text-nowrap">Manage Inventory</a>
+      {% if recent_langfuse_alerts %}
+      <div class="list-group list-group-flush">
+        {% for al in recent_langfuse_alerts %}
+        <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-start border-bottom">
+          <div class="me-2 min-w-0">
+            <div class="d-flex align-items-center gap-2">
+              <span class="badge {% if al.severity == 'ALERT' %}bg-danger{% else %}bg-warning text-dark{% endif %}" style="font-size: 0.68rem;">{{ al.severity }}</span>
+              <span class="small fw-semibold text-dark">{{ al.application.name if al.application else 'Langfuse' }}</span>
+            </div>
+            <div class="text-muted text-truncate" style="font-size: 0.76rem; max-width: 360px;">
+              {{ al.message or al.event }}
+            </div>
+          </div>
+          <span class="text-muted text-nowrap" style="font-size: 0.72rem;">{{ al.received_at | ist }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="text-center py-4 text-muted small">No recent Langfuse spend alerts.</div>
+      {% endif %}
+      {% endif %}
     </div>
-  </div>
-
-  <div class="table-responsive">
-    <table class="table table-saas mb-0 align-middle">
-      <thead>
-        <tr>
-          <th>Key &amp; Application</th>
-          <th>Identifiers</th>
-          <th>Owner</th>
-          <th>Allowed Models</th>
-          <th>Lifecycle</th>
-          <th>Status</th>
-          <th class="text-end">Action</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% if all_keys %}
-          {% for key in all_keys %}
-          {% set days_left = key.days_until_expiry %}
-          {% set is_critical_7d = (days_left is not none and days_left >= 0 and days_left <= 7 and key.status != 'Revoked') %}
-          {% set is_expired = (days_left is not none and days_left < 0 and key.status != 'Revoked') %}
-
-          <tr class="filterable-row {% if is_critical_7d %}row-expiring-7d{% endif %}">
-            <td>
-              <a href="{{ url_for('api_keys.detail', key_id=key.id) }}" class="fw-semibold text-dark text-decoration-none d-inline-block mb-1">{{ key.name }}</a>
-              <div class="d-flex flex-wrap align-items-center gap-1">
-                <span class="text-muted small">{{ key.application.name if key.application else 'Standalone' }}</span>
-                <span class="text-muted" style="font-size: 0.7rem;">&bull;</span>
-                {% if key.environment == 'Production' %}
-                  <span class="badge badge-soft-danger" style="font-size: 0.68rem;">Prod</span>
-                {% else %}
-                  <span class="badge badge-soft-warning" style="font-size: 0.68rem;">UAT</span>
-                {% endif %}
-                <span class="badge-provider badge-{{ key.provider.lower().replace(' ', '-') }}" style="font-size: 0.68rem;">{{ key.provider }}</span>
-              </div>
-            </td>
-            <td>
-              <div class="d-flex flex-column gap-1">
-                {% if key.decrypted_project_name %}
-                <div>
-                  <span class="secret-chip">
-                    <span class="text-muted">Proj:</span>
-                    <span id="dash_proj_{{ key.id }}" data-value="{{ key.decrypted_project_name }}" data-masked-value="••••••" data-masked="true">••••••</span>
-                    <button type="button" class="btn-reveal-secret" data-target="dash_proj_{{ key.id }}" title="Reveal Project">
-                      <i data-lucide="eye" style="width: 12px; height: 12px;"></i>
-                    </button>
-                    <button type="button" class="btn-reveal-secret copy-btn" data-copy="{{ key.decrypted_project_name }}" title="Copy Project">
-                      <i data-lucide="copy" style="width: 11px; height: 11px;"></i>
-                    </button>
-                  </span>
-                </div>
-                {% endif %}
-                {% if key.decrypted_key_id %}
-                <div>
-                  <span class="secret-chip">
-                    <span class="text-muted">Key:</span>
-                    <span id="dash_key_{{ key.id }}" data-value="{{ key.decrypted_key_id }}" data-masked-value="••••••" data-masked="true">••••••</span>
-                    <button type="button" class="btn-reveal-secret" data-target="dash_key_{{ key.id }}" title="Reveal Key ID">
-                      <i data-lucide="eye" style="width: 12px; height: 12px;"></i>
-                    </button>
-                    <button type="button" class="btn-reveal-secret copy-btn" data-copy="{{ key.decrypted_key_id }}" title="Copy Key ID">
-                      <i data-lucide="copy" style="width: 11px; height: 11px;"></i>
-                    </button>
-                  </span>
-                </div>
-                {% endif %}
-                {% if key.decrypted_workspace_id %}
-                <div>
-                  <span class="secret-chip">
-                    <span class="text-muted">WS:</span>
-                    <span id="dash_ws_{{ key.id }}" data-value="{{ key.decrypted_workspace_id }}" data-masked-value="••••••" data-masked="true">••••••</span>
-                    <button type="button" class="btn-reveal-secret" data-target="dash_ws_{{ key.id }}" title="Reveal Workspace ID">
-                      <i data-lucide="eye" style="width: 12px; height: 12px;"></i>
-                    </button>
-                    <button type="button" class="btn-reveal-secret copy-btn" data-copy="{{ key.decrypted_workspace_id }}" title="Copy Workspace ID">
-                      <i data-lucide="copy" style="width: 11px; height: 11px;"></i>
-                    </button>
-                  </span>
-                </div>
-                {% endif %}
-                {% if not key.decrypted_project_name and not key.decrypted_key_id and not key.decrypted_workspace_id %}
-                <span class="text-muted small">&mdash;</span>
-                {% endif %}
-              </div>
-            </td>
-            <td class="text-nowrap">
-              <div class="d-inline-flex align-items-center gap-2">
-                <span class="owner-avatar-sm">{{ key.owner_name[:1].upper() if key.owner_name else 'K' }}</span>
-                <span class="fw-medium text-dark small">{{ key.owner_name }}</span>
-              </div>
-            </td>
-            <td style="max-width: 210px;">
-              {% if key.allowed_models %}
-                {% set models_list = key.allowed_models.split(',') | map('trim') | reject('equalto', '') | list %}
-                <div class="d-flex flex-wrap gap-1 align-items-center">
-                  {% for model in models_list[:2] %}
-                    <span class="badge badge-soft-slate">{{ model }}</span>
-                  {% endfor %}
-                  {% if models_list|length > 2 %}
-                    <span class="badge badge-soft-primary" title="{{ models_list[2:] | join(', ') }}">+{{ models_list|length - 2 }} more</span>
-                  {% endif %}
-                </div>
-              {% else %}
-                <span class="text-muted small">All</span>
-              {% endif %}
-            </td>
-            <td class="text-nowrap">
-              {% if key.expires_at %}
-                <div class="d-flex align-items-center gap-1">
-                  <span class="fw-medium small text-dark">{{ key.expires_at.strftime('%Y-%m-%d') }}</span>
-                  {% if is_critical_7d %}
-                    <span class="badge bg-danger" style="font-size: 0.68rem;">{{ days_left }}d left</span>
-                  {% elif is_expired %}
-                    <span class="badge bg-dark" style="font-size: 0.68rem;">Expired</span>
-                  {% else %}
-                    <span class="badge badge-soft-success" style="font-size: 0.68rem;">{{ days_left }}d left</span>
-                  {% endif %}
-                </div>
-              {% else %}
-                <span class="text-muted small">-</span>
-              {% endif %}
-              <div class="text-muted" style="font-size: 0.73rem;">
-                Rotated: {{ key.last_rotated_at.strftime('%Y-%m-%d') if key.last_rotated_at else '-' }}
-              </div>
-            </td>
-            <td>
-              {% if is_critical_7d %}
-                <span class="badge badge-soft-danger">Expiring Soon</span>
-              {% elif key.status == 'Active' %}
-                <span class="badge badge-soft-success">Active</span>
-              {% elif key.status == 'Expired' %}
-                <span class="badge badge-soft-slate">Expired</span>
-              {% else %}
-                <span class="badge badge-soft-slate">{{ key.status }}</span>
-              {% endif %}
-            </td>
-            <td class="text-end text-nowrap">
-              <a href="{{ url_for('api_keys.detail', key_id=key.id) }}" class="btn btn-sm btn-light border py-1 px-2" title="View">
-                <i data-lucide="eye"></i>
-              </a>
-              {% if current_user.is_admin %}
-              <a href="{{ url_for('api_keys.edit', key_id=key.id) }}" class="btn btn-sm btn-light border py-1 px-2" title="Edit">
-                <i data-lucide="pencil"></i>
-              </a>
-              {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        {% else %}
-          <tr>
-            <td colspan="7" class="text-center py-5 text-muted">No API keys registered yet.</td>
-          </tr>
-        {% endif %}
-      </tbody>
-    </table>
   </div>
 </div>
 {% endblock %}
@@ -376,8 +303,53 @@
 {% block extra_scripts %}
 <script>
 document.addEventListener('DOMContentLoaded', () => {
+  const fmtUsd = (val) => {
+    const n = Number(val || 0);
+    let s = n.toFixed(10).replace(/0+$/, '');
+    if (s.endsWith('.')) s += '00';
+    else if (s.includes('.') && s.split('.')[1].length < 2) s += '0';
+    return '$' + s;
+  };
+
+  const dailySpendCtx = document.getElementById('dashboardDailySpendChart');
+  if (dailySpendCtx && typeof Chart !== 'undefined') {
+    new Chart(dailySpendCtx.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: {{ (daily_spend_labels or []) | tojson }},
+        datasets: [{
+          label: 'Daily Spend ($)',
+          data: {{ (daily_spend_values or []) | tojson }},
+          backgroundColor: 'rgba(37, 99, 235, 0.78)',
+          borderColor: '#2563EB',
+          borderWidth: 1,
+          borderRadius: 6,
+          maxBarThickness: 36
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => ' Spend: ' + fmtUsd(ctx.parsed.y)
+            }
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: { callback: (v) => fmtUsd(v) }
+          }
+        }
+      }
+    });
+  }
+
   const providerCtx = document.getElementById('providerChart');
-  if (providerCtx) {
+  if (providerCtx && typeof Chart !== 'undefined') {
     new Chart(providerCtx.getContext('2d'), {
       type: 'doughnut',
       data: {
@@ -393,7 +365,7 @@ document.addEventListener('DOMContentLoaded', () => {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { position: 'right', labels: { boxWidth: 12, font: { family: 'Inter', size: 12 } } }
+          legend: { position: window.innerWidth < 576 ? 'bottom' : 'right', labels: { boxWidth: 12, font: { family: 'Inter', size: 12 } } }
         },
         cutout: '68%'
       }
@@ -401,7 +373,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const lifecycleCtx = document.getElementById('lifecycleChart');
-  if (lifecycleCtx) {
+  if (lifecycleCtx && typeof Chart !== 'undefined') {
     new Chart(lifecycleCtx.getContext('2d'), {
       type: 'bar',
       data: {

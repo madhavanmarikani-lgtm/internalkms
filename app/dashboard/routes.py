@@ -1,9 +1,10 @@
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 from flask import Blueprint, jsonify, render_template, request, url_for
 from flask_login import login_required, current_user
 from sqlalchemy import func
 from app.extensions import db
-from app.models import APIKeyMetadata, Application, ExpiryAlert, AuditLog, KeyRotationLog
+from app.models import APIKeyMetadata, Application, ExpiryAlert, AuditLog, KeyRotationLog, LangfuseAlertLog, LangfuseUsageHistory
 from app.services.catalog_service import get_active_providers
 from app.services.expiry_service import check_and_update_expiry_statuses
 
@@ -78,6 +79,70 @@ def index():
     # Monthly budget sum
     budget_sum = db.session.query(func.sum(APIKeyMetadata.monthly_budget_limit)).scalar() or 0.0
 
+    # Current IST month Langfuse Spend & Daily Trend
+    ist_today = now.astimezone(ZoneInfo('Asia/Kolkata')).date()
+    month_start = date(ist_today.year, ist_today.month, 1)
+    next_month_start = date(ist_today.year + 1, 1, 1) if ist_today.month == 12 else date(ist_today.year, ist_today.month + 1, 1)
+    prev_month_start = date(ist_today.year - 1, 12, 1) if ist_today.month == 1 else date(ist_today.year, ist_today.month - 1, 1)
+
+    curr_usage_rows = (
+        LangfuseUsageHistory.query
+        .filter(
+            LangfuseUsageHistory.window == '1d',
+            LangfuseUsageHistory.usage_date >= month_start,
+            LangfuseUsageHistory.usage_date < next_month_start,
+        )
+        .order_by(LangfuseUsageHistory.usage_date.asc())
+        .all()
+    )
+    prev_usage_total = (
+        db.session.query(func.sum(LangfuseUsageHistory.spend))
+        .filter(
+            LangfuseUsageHistory.window == '1d',
+            LangfuseUsageHistory.usage_date >= prev_month_start,
+            LangfuseUsageHistory.usage_date < month_start,
+        )
+        .scalar()
+        or 0.0
+    )
+
+    daily_spend_map = {}
+    app_spend_map = {}
+    monthly_spend_total = 0.0
+    app_names_by_id = {a.id: a.name for a in Application.query.all()}
+
+    for row in curr_usage_rows:
+        sp = float(row.spend or 0.0)
+        monthly_spend_total += sp
+        d_str = row.usage_date.strftime('%Y-%m-%d')
+        daily_spend_map[d_str] = daily_spend_map.get(d_str, 0.0) + sp
+        app_id = row.application_id or (row.key_metadata.application_id if row.key_metadata else None)
+        app_label = app_names_by_id.get(app_id, 'Standalone')
+        app_spend_map[app_label] = app_spend_map.get(app_label, 0.0) + sp
+
+    daily_spend_labels = sorted(daily_spend_map.keys())
+    daily_spend_values = [float(daily_spend_map[d]) for d in daily_spend_labels]
+
+    mom_spend_pct = None
+    if prev_usage_total and float(prev_usage_total) > 0:
+        mom_spend_pct = round(((monthly_spend_total - float(prev_usage_total)) / float(prev_usage_total)) * 100.0, 1)
+
+    top_spending_apps = sorted(
+        [
+            {
+                'name': name,
+                'spend': sp,
+                'share_pct': round((sp / monthly_spend_total * 100.0), 1) if monthly_spend_total > 0 else 0.0,
+            }
+            for name, sp in app_spend_map.items()
+            if sp > 0
+        ],
+        key=lambda x: x['spend'],
+        reverse=True,
+    )[:5]
+
+    recent_langfuse_alerts = LangfuseAlertLog.query.order_by(LangfuseAlertLog.received_at.desc()).limit(5).all()
+
     return render_template(
         'dashboard.html',
         total_keys=total_keys,
@@ -96,7 +161,14 @@ def index():
         critical_alerts=critical_alerts,
         recent_audits=recent_audits,
         expiring_7d=expiring_7d,
-        all_keys=all_keys
+        all_keys=all_keys,
+        current_month=ist_today.strftime('%Y-%m'),
+        monthly_spend_total=monthly_spend_total,
+        mom_spend_pct=mom_spend_pct,
+        daily_spend_labels=daily_spend_labels,
+        daily_spend_values=daily_spend_values,
+        top_spending_apps=top_spending_apps,
+        recent_langfuse_alerts=recent_langfuse_alerts,
     )
 
 
