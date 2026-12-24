@@ -24,7 +24,46 @@
         <option value="{{ d }}" {% if current_day == d %}selected{% endif %}>{{ d }}</option>
         {% endfor %}
       </select>
+      <label class="small text-muted fw-medium mb-0">App:</label>
+      <select name="application_id" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
+        <option value="">All Apps</option>
+        {% for a in all_applications %}
+        <option value="{{ a.id }}" {% if current_app == a.id|string %}selected{% endif %}>{{ a.name }}</option>
+        {% endfor %}
+      </select>
+      <label class="small text-muted fw-medium mb-0">Provider:</label>
+      <select name="provider" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
+        <option value="">All Providers</option>
+        {% for p in available_providers %}
+        <option value="{{ p }}" {% if current_provider == p %}selected{% endif %}>{{ p }}</option>
+        {% endfor %}
+      </select>
+      {% if current_day or current_app or current_provider %}
+      <a href="{{ url_for('langfuse.dashboard', month=current_month) }}" class="btn btn-sm btn-light border" title="Reset filters">
+        <i data-lucide="x" style="width: 13px; height: 13px;"></i>
+      </a>
+      {% endif %}
     </form>
+    <div class="dropdown">
+      <button class="btn btn-sm btn-primary dropdown-toggle d-inline-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+        <i data-lucide="download" style="width: 14px; height: 14px;"></i>
+        <span>Download</span>
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+        <li>
+          <a class="dropdown-item small d-flex align-items-center gap-2" href="{{ url_for('langfuse.export_dashboard', format='csv', month=current_month, day=current_day, application_id=current_app, provider=current_provider) }}">
+            <i data-lucide="file-spreadsheet" class="text-success" style="width: 14px; height: 14px;"></i>
+            <span>Export CSV (.csv)</span>
+          </a>
+        </li>
+        <li>
+          <a class="dropdown-item small d-flex align-items-center gap-2" href="{{ url_for('langfuse.export_dashboard', format='pdf', month=current_month, day=current_day, application_id=current_app, provider=current_provider) }}">
+            <i data-lucide="file-text" class="text-danger" style="width: 14px; height: 14px;"></i>
+            <span>Export PDF (.pdf)</span>
+          </a>
+        </li>
+      </ul>
+    </div>
     <a href="{{ url_for('langfuse.index') }}" class="btn btn-sm btn-light border d-inline-flex align-items-center gap-1">
       <i data-lucide="webhook" style="width: 14px; height: 14px;"></i>
       <span>Alerts &amp; Webhooks</span>

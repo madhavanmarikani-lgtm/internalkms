@@ -1,6 +1,8 @@
+import csv
+import io
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from app.auth.decorators import admin_required
 from app.extensions import db
@@ -8,6 +10,7 @@ from app.models import APIKeyMetadata, Application, LangfuseAlertLog, LangfuseUs
 from app.services.audit_service import log_audit
 from app.services.crypto_service import encrypt_value
 from app.services.langfuse_metrics_service import WINDOW_LABELS, format_usd, sync_all_langfuse_keys, sync_key_usage
+from app.services.pdf_service import build_usage_report_pdf
 from app.services.scheduler_service import get_next_langfuse_sync_time
 
 langfuse_bp = Blueprint('langfuse', __name__, url_prefix='/langfuse')
@@ -194,13 +197,11 @@ def index():
     )
 
 
-@langfuse_bp.route('/dashboard', methods=['GET'])
-@login_required
-def dashboard():
+def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter='', provider_filter=''):
     now = datetime.now(timezone.utc)
     ist_today = now.astimezone(ZoneInfo('Asia/Kolkata')).date()
     default_month = ist_today.strftime('%Y-%m')
-    month_filter = request.args.get('month', default_month).strip() or default_month
+    month_filter = (month_filter or default_month).strip() or default_month
     try:
         sel_year, sel_month = map(int, month_filter.split('-'))
         month_start = date(sel_year, sel_month, 1)
@@ -216,7 +217,7 @@ def dashboard():
     month_set.add(month_filter)
     available_months = sorted(month_set, reverse=True)
 
-    day_filter = request.args.get('day', '').strip()
+    day_filter = (day_filter or '').strip()
     available_days = sorted({
         d.strftime('%Y-%m-%d')
         for d in all_dates
@@ -225,10 +226,25 @@ def dashboard():
     if day_filter and day_filter not in available_days:
         day_filter = ''
 
-    applications = Application.query.order_by(Application.name.asc()).all()
-    active_keys = APIKeyMetadata.query.filter(APIKeyMetadata.status != 'Revoked').order_by(APIKeyMetadata.name.asc()).all()
+    app_filter = (app_filter or '').strip()
+    provider_filter = (provider_filter or '').strip()
 
-    month_rows = (
+    all_applications = Application.query.order_by(Application.name.asc()).all()
+    all_active_keys = APIKeyMetadata.query.filter(APIKeyMetadata.status != 'Revoked').order_by(APIKeyMetadata.name.asc()).all()
+    available_providers = sorted({k.provider for k in all_active_keys if k.provider})
+
+    applications = [
+        a for a in all_applications
+        if not (app_filter and app_filter.isdigit() and a.id != int(app_filter))
+    ]
+    active_keys = [
+        k for k in all_active_keys
+        if (not (app_filter and app_filter.isdigit()) or k.application_id == int(app_filter))
+        and (not provider_filter or k.provider == provider_filter)
+    ]
+    allowed_key_ids = {k.id for k in active_keys}
+
+    month_rows_all = (
         LangfuseUsageHistory.query
         .filter(
             LangfuseUsageHistory.window == '1d',
@@ -238,8 +254,9 @@ def dashboard():
         .order_by(LangfuseUsageHistory.usage_date.desc())
         .all()
     )
+    month_rows = [r for r in month_rows_all if r.key_id in allowed_key_ids]
 
-    # Daily spend trend always uses full month_rows
+    # Daily spend trend always uses full filtered month_rows
     daily_totals = {}
     for row in month_rows:
         d_str = row.usage_date.strftime('%Y-%m-%d')
@@ -275,7 +292,8 @@ def dashboard():
     )
     prev_spend_by_key = {}
     for prow in prev_month_rows:
-        prev_spend_by_key[prow.key_id] = prev_spend_by_key.get(prow.key_id, 0.0) + float(prow.spend or 0.0)
+        if prow.key_id in allowed_key_ids:
+            prev_spend_by_key[prow.key_id] = prev_spend_by_key.get(prow.key_id, 0.0) + float(prow.spend or 0.0)
 
     def _calc_mom_pct(curr_val, prev_val):
         if prev_val and prev_val > 0:
@@ -374,29 +392,129 @@ def dashboard():
     mom_chart_prev = [float(item['prev_spend']) for item in mom_app_items]
     sync_interval_hours = int(SystemSetting.get_value('langfuse_sync_interval_hours', '4') or 4)
 
-    return render_template(
-        'langfuse/dashboard.html',
-        app_cards=app_cards,
-        provider_summary=provider_summary,
-        daily_trend_labels=daily_trend_labels,
-        daily_trend_values=daily_trend_values,
-        app_chart_labels=app_chart_labels,
-        app_chart_values=app_chart_values,
-        mom_chart_labels=mom_chart_labels,
-        mom_chart_current=mom_chart_current,
-        mom_chart_prev=mom_chart_prev,
-        grand_total_spend=grand_total_spend,
-        prev_grand_total_spend=prev_grand_total_spend,
-        mom_total_pct=mom_total_pct,
-        prev_month=prev_month_str,
-        total_apps=len(app_cards),
-        total_keys=len(active_keys),
-        total_synced_keys=total_synced_keys,
-        available_months=available_months,
-        current_month=month_filter,
-        available_days=available_days,
-        current_day=day_filter,
-        sync_interval_hours=sync_interval_hours,
+    return {
+        'all_applications': all_applications,
+        'available_providers': available_providers,
+        'app_cards': app_cards,
+        'provider_summary': provider_summary,
+        'filtered_rows': filtered_rows,
+        'daily_trend_labels': daily_trend_labels,
+        'daily_trend_values': daily_trend_values,
+        'app_chart_labels': app_chart_labels,
+        'app_chart_values': app_chart_values,
+        'mom_chart_labels': mom_chart_labels,
+        'mom_chart_current': mom_chart_current,
+        'mom_chart_prev': mom_chart_prev,
+        'grand_total_spend': grand_total_spend,
+        'prev_grand_total_spend': prev_grand_total_spend,
+        'mom_total_pct': mom_total_pct,
+        'prev_month': prev_month_str,
+        'total_apps': len(app_cards),
+        'total_keys': len(active_keys),
+        'total_synced_keys': total_synced_keys,
+        'available_months': available_months,
+        'current_month': month_filter,
+        'available_days': available_days,
+        'current_day': day_filter,
+        'current_app': app_filter,
+        'current_provider': provider_filter,
+        'sync_interval_hours': sync_interval_hours,
+    }
+
+
+@langfuse_bp.route('/dashboard', methods=['GET'])
+@login_required
+def dashboard():
+    ctx = _build_langfuse_dashboard_context(
+        month_filter=request.args.get('month', ''),
+        day_filter=request.args.get('day', ''),
+        app_filter=request.args.get('application_id', ''),
+        provider_filter=request.args.get('provider', ''),
+    )
+    return render_template('langfuse/dashboard.html', **ctx)
+
+
+@langfuse_bp.route('/dashboard/export', methods=['GET'])
+@login_required
+def export_dashboard():
+    export_format = (request.args.get('format') or 'csv').strip().lower()
+    ctx = _build_langfuse_dashboard_context(
+        month_filter=request.args.get('month', ''),
+        day_filter=request.args.get('day', ''),
+        app_filter=request.args.get('application_id', ''),
+        provider_filter=request.args.get('provider', ''),
+    )
+    period_label = ctx['current_day'] or ctx['current_month']
+    app_name_label = 'All Applications'
+    if ctx['current_app'] and ctx['current_app'].isdigit():
+        matched_app = next((a for a in ctx['all_applications'] if a.id == int(ctx['current_app'])), None)
+        if matched_app:
+            app_name_label = matched_app.name
+    provider_label = ctx['current_provider'] or 'All Providers'
+
+    app_name_by_id = {a.id: a.name for a in ctx['all_applications']}
+
+    if export_format == 'pdf':
+        provider_pdf_rows = [
+            {
+                'provider': ps['provider'],
+                'key_count': ps['key_count'],
+                'synced_keys': ps['synced_keys'],
+                'share_pct': ps['share_pct'],
+                'spend_str': format_usd(ps['total_spend']),
+            }
+            for ps in ctx['provider_summary']
+        ]
+        detail_pdf_rows = [
+            {
+                'date': r.usage_date.strftime('%Y-%m-%d'),
+                'application': app_name_by_id.get(r.application_id) or (r.key_metadata.application.name if (r.key_metadata and r.key_metadata.application) else 'Standalone'),
+                'key_name': r.key_metadata.name if r.key_metadata else f"Key #{r.key_id}",
+                'provider': r.key_metadata.provider if r.key_metadata else '-',
+                'severity': r.severity or 'OK',
+                'spend_str': format_usd(r.spend or 0.0),
+            }
+            for r in ctx['filtered_rows']
+        ]
+        pdf_bytes = build_usage_report_pdf(
+            title=f"Langfuse Spend Report ({period_label})",
+            subtitle=f"Generated at {datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).strftime('%Y-%m-%d %I:%M %p IST')}",
+            filter_summary=f"Month={ctx['current_month']} | Day={ctx['current_day'] or 'All'} | App={app_name_label} | Provider={provider_label}",
+            total_spend_str=format_usd(ctx['grand_total_spend']),
+            provider_rows=provider_pdf_rows,
+            detail_rows=detail_pdf_rows,
+        )
+        filename = f"langfuse_usage_{period_label}.pdf"
+        return Response(
+            pdf_bytes,
+            mimetype='application/pdf',
+            headers={'Content-Disposition': f'attachment; filename="{filename}"'},
+        )
+
+    # Default: CSV export
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        'usage_date', 'application', 'key_name', 'environment', 'provider',
+        'daily_spend_usd', 'alert_limit_usd', 'severity', 'synced_at_utc'
+    ])
+    for r in ctx['filtered_rows']:
+        writer.writerow([
+            r.usage_date.strftime('%Y-%m-%d'),
+            app_name_by_id.get(r.application_id) or (r.key_metadata.application.name if (r.key_metadata and r.key_metadata.application) else 'Standalone'),
+            r.key_metadata.name if r.key_metadata else f"Key #{r.key_id}",
+            r.key_metadata.environment if r.key_metadata else '',
+            r.key_metadata.provider if r.key_metadata else '',
+            format_usd(r.spend or 0.0).lstrip('$'),
+            format_usd(r.alert_limit).lstrip('$') if r.alert_limit is not None else '',
+            r.severity or 'OK',
+            r.synced_at.strftime('%Y-%m-%d %H:%M:%S') if r.synced_at else '',
+        ])
+    filename = f"langfuse_usage_{period_label}.csv"
+    return Response(
+        output.getvalue(),
+        mimetype='text/csv',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'},
     )
 
 

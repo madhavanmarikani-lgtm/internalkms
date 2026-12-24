@@ -476,3 +476,40 @@ def test_quick_search_command_palette_api(test_client):
     # Viewer should not see admin-only pages
     res_admin_page = test_client.get('/api/quick-search?q=User Management').get_json()
     assert not any(p['title'] == 'User Management' for p in res_admin_page['pages'])
+
+
+def test_langfuse_usage_csv_and_pdf_export_with_filters(test_client, app):
+    from datetime import date
+    from app.models import LangfuseUsageHistory
+    login(test_client, 'test_admin', 'AdminPass123')
+
+    with app.app_context():
+        key = APIKeyMetadata.query.first()
+        assert key is not None
+        db.session.add(LangfuseUsageHistory(
+            key_id=key.id,
+            application_id=key.application_id,
+            usage_date=date(2026, 12, 22),
+            window='1d',
+            spend=0.42,
+            severity='OK',
+        ))
+        db.session.commit()
+        app_id = key.application_id
+        provider = key.provider
+
+    csv_res = test_client.get(
+        f'/langfuse/dashboard/export?format=csv&month=2026-12&day=2026-12-22&application_id={app_id}&provider={provider}'
+    )
+    assert csv_res.status_code == 200
+    assert csv_res.mimetype == 'text/csv'
+    assert b'2026-12-22' in csv_res.data
+    assert b'0.42' in csv_res.data
+
+    pdf_res = test_client.get(
+        f'/langfuse/dashboard/export?format=pdf&month=2026-12&day=2026-12-22&application_id={app_id}&provider={provider}'
+    )
+    assert pdf_res.status_code == 200
+    assert pdf_res.mimetype == 'application/pdf'
+    assert pdf_res.data.startswith(b'%PDF-1.4')
+    assert b'%%EOF' in pdf_res.data
