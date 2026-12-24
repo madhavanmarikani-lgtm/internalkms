@@ -155,6 +155,9 @@ def create_app(config_name=None):
                 ensure_default_catalog()
             except Exception as exc:
                 app.logger.warning(f"Startup DB initialization note: {exc}")
+            finally:
+                db.session.remove()
+                db.engine.dispose()
     
     # Context processor to inject system name, unread alert count, and daily report keys
     @app.context_processor
