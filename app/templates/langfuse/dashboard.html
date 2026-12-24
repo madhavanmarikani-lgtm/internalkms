@@ -194,8 +194,6 @@
           <th>Active Keys</th>
           <th>Synced Keys</th>
           <th style="min-width: 140px;">Share</th>
-          <th class="text-end">{{ prev_month }}</th>
-          <th class="text-end">MoM %</th>
           <th class="text-end">Total Spend</th>
         </tr>
       </thead>
@@ -215,21 +213,11 @@
               <span class="text-muted font-monospace" style="min-width: 40px;">{{ ps.share_pct }}%</span>
             </div>
           </td>
-          <td class="text-end font-monospace text-muted">{{ ps.prev_spend | usd }}</td>
-          <td class="text-end">
-            {% if ps.mom_pct is not none %}
-              <span class="badge {% if ps.mom_pct > 0 %}bg-danger-subtle text-danger{% elif ps.mom_pct < 0 %}bg-success-subtle text-success{% else %}bg-light text-muted{% endif %} font-monospace">
-                {{ '+' if ps.mom_pct > 0 else '' }}{{ ps.mom_pct }}%
-              </span>
-            {% else %}
-              <span class="text-muted small">—</span>
-            {% endif %}
-          </td>
           <td class="text-end fw-bold font-monospace">{{ ps.total_spend | usd }}</td>
         </tr>
         {% else %}
         <tr>
-          <td colspan="7" class="text-center py-3 text-muted">No active providers found.</td>
+          <td colspan="5" class="text-center py-3 text-muted">No active providers found.</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -240,16 +228,6 @@
           <td>{{ total_keys }}</td>
           <td>{{ total_synced_keys }}</td>
           <td>100%</td>
-          <td class="text-end font-monospace text-muted">{{ prev_grand_total_spend | usd }}</td>
-          <td class="text-end">
-            {% if mom_total_pct is not none %}
-              <span class="badge {% if mom_total_pct > 0 %}bg-danger-subtle text-danger{% elif mom_total_pct < 0 %}bg-success-subtle text-success{% else %}bg-light text-muted{% endif %} font-monospace">
-                {{ '+' if mom_total_pct > 0 else '' }}{{ mom_total_pct }}%
-              </span>
-            {% else %}
-              <span class="text-muted small">—</span>
-            {% endif %}
-          </td>
           <td class="text-end font-monospace text-primary">{{ grand_total_spend | usd }}</td>
         </tr>
       </tfoot>
