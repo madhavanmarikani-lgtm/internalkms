@@ -197,6 +197,15 @@ def dashboard():
     month_set.add(month_filter)
     available_months = sorted(month_set, reverse=True)
 
+    day_filter = request.args.get('day', '').strip()
+    available_days = sorted({
+        d.strftime('%Y-%m-%d')
+        for d in all_dates
+        if d and d >= month_start and d < next_month_start
+    }, reverse=True)
+    if day_filter and day_filter not in available_days:
+        day_filter = ''
+
     applications = Application.query.order_by(Application.name.asc()).all()
     active_keys = APIKeyMetadata.query.filter(APIKeyMetadata.status != 'Revoked').order_by(APIKeyMetadata.name.asc()).all()
 
@@ -211,8 +220,22 @@ def dashboard():
         .all()
     )
 
-    rows_by_key = {}
+    # Daily spend trend always uses full month_rows
+    daily_totals = {}
     for row in month_rows:
+        d_str = row.usage_date.strftime('%Y-%m-%d')
+        daily_totals[d_str] = daily_totals.get(d_str, 0.0) + float(row.spend or 0.0)
+    daily_trend_labels = sorted(daily_totals.keys())
+    daily_trend_values = [float(daily_totals[d]) for d in daily_trend_labels]
+
+    # Filter rows by selected day if day_filter is active
+    filtered_rows = [
+        r for r in month_rows
+        if not day_filter or r.usage_date.strftime('%Y-%m-%d') == day_filter
+    ]
+
+    rows_by_key = {}
+    for row in filtered_rows:
         rows_by_key.setdefault(row.key_id, []).append(row)
 
     keys_by_app = {}
@@ -286,14 +309,6 @@ def dashboard():
         })
     provider_summary.sort(key=lambda x: x['total_spend'], reverse=True)
 
-    # Daily spend trend across the selected month (sorted chronologically)
-    daily_totals = {}
-    for row in month_rows:
-        d_str = row.usage_date.strftime('%Y-%m-%d')
-        daily_totals[d_str] = daily_totals.get(d_str, 0.0) + float(row.spend or 0.0)
-    daily_trend_labels = sorted(daily_totals.keys())
-    daily_trend_values = [float(daily_totals[d]) for d in daily_trend_labels]
-
     app_chart_labels = [item['app'].name for item in app_cards if item['total_spend'] > 0]
     app_chart_values = [float(item['total_spend']) for item in app_cards if item['total_spend'] > 0]
 
@@ -311,6 +326,8 @@ def dashboard():
         total_synced_keys=total_synced_keys,
         available_months=available_months,
         current_month=month_filter,
+        available_days=available_days,
+        current_day=day_filter,
     )
 
 

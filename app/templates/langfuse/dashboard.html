@@ -10,11 +10,18 @@
     <p class="text-muted small mb-0">Application-wise monthly spend, daily usage breakdown, and key rotation status.</p>
   </div>
   <div class="d-flex flex-wrap align-items-center gap-2">
-    <form method="GET" action="{{ url_for('langfuse.dashboard') }}" class="d-inline-flex align-items-center gap-2">
+    <form method="GET" action="{{ url_for('langfuse.dashboard') }}" class="d-inline-flex flex-wrap align-items-center gap-2">
       <label class="small text-muted fw-medium mb-0">Month:</label>
-      <select name="month" class="form-select form-select-sm" onchange="this.form.submit()">
+      <select name="month" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
         {% for m in available_months %}
         <option value="{{ m }}" {% if current_month == m %}selected{% endif %}>{{ m }}</option>
+        {% endfor %}
+      </select>
+      <label class="small text-muted fw-medium mb-0">Day:</label>
+      <select name="day" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
+        <option value="">All Days</option>
+        {% for d in available_days %}
+        <option value="{{ d }}" {% if current_day == d %}selected{% endif %}>{{ d }}</option>
         {% endfor %}
       </select>
     </form>
@@ -30,7 +37,7 @@
   <div class="col-sm-6 col-xl-3">
     <div class="kpi-card kpi-card-olive h-100">
       <div class="d-flex align-items-center justify-content-between mb-2">
-        <span class="small fw-semibold text-muted">Total Spend ({{ current_month }})</span>
+        <span class="small fw-semibold text-muted">Total Spend ({{ current_day or current_month }})</span>
         <i data-lucide="dollar-sign" class="text-primary"></i>
       </div>
       <div class="h3 fw-bold mb-0 font-monospace">{{ grand_total_spend | usd }}</div>
@@ -90,7 +97,7 @@
       <div class="d-flex justify-content-between align-items-center mb-3">
         <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
           <i data-lucide="pie-chart" class="text-primary"></i>
-          <span>Spend by Application ({{ current_month }})</span>
+          <span>Spend by Application ({{ current_day or current_month }})</span>
         </h6>
         <span class="badge badge-soft-slate">Share</span>
       </div>
@@ -267,7 +274,7 @@
 </div>
 {% endblock %}
 
-{% block scripts %}
+{% block extra_scripts %}
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const fmtUsd = (val) => {
@@ -280,6 +287,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const dailyLabels = {{ (daily_trend_labels or []) | tojson }};
   const dailyValues = {{ (daily_trend_values or []) | tojson }};
+  const selectedDay = {{ (current_day or '') | tojson }};
+  const barColors = dailyLabels.map(l => (selectedDay && l === selectedDay) ? 'rgba(22, 163, 74, 0.85)' : 'rgba(37, 99, 235, 0.78)');
+  const barBorders = dailyLabels.map(l => (selectedDay && l === selectedDay) ? '#16A34A' : '#2563EB');
   const dailyCtx = document.getElementById('dailySpendChart');
   if (dailyCtx && typeof Chart !== 'undefined') {
     new Chart(dailyCtx.getContext('2d'), {
@@ -289,8 +299,8 @@ document.addEventListener('DOMContentLoaded', () => {
         datasets: [{
           label: 'Daily Spend ($)',
           data: dailyValues,
-          backgroundColor: 'rgba(37, 99, 235, 0.78)',
-          borderColor: '#2563EB',
+          backgroundColor: barColors,
+          borderColor: barBorders,
           borderWidth: 1,
           borderRadius: 6,
           maxBarThickness: 42
