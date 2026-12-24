@@ -66,19 +66,7 @@ def index():
         has_custom = bool(k.langfuse_webhook_secret)
         has_app_secret = bool(k.application and k.application.langfuse_webhook_secret)
         has_api_creds = bool(k.langfuse_public_key and k.langfuse_secret_key)
-
-        if scheduler_next_sync is not None:
-            next_sync_at = scheduler_next_sync
-        elif k.langfuse_last_synced_at is not None:
-            last_sync_utc = (
-                k.langfuse_last_synced_at.replace(tzinfo=timezone.utc)
-                if k.langfuse_last_synced_at.tzinfo is None
-                else k.langfuse_last_synced_at.astimezone(timezone.utc)
-            )
-            candidate = last_sync_utc + timedelta(hours=sync_interval_hours)
-            next_sync_at = candidate if candidate > now else (now + timedelta(hours=sync_interval_hours))
-        else:
-            next_sync_at = now + timedelta(hours=sync_interval_hours)
+        next_sync_at = scheduler_next_sync if has_api_creds else None
 
         key_cards.append({
             'key': k,

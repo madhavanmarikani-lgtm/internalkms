@@ -231,17 +231,19 @@
               {{ (k.langfuse_last_synced_at | ist) if k.langfuse_last_synced_at else 'Not synced yet' }}
             </span>
           </div>
-          {% if item.next_sync_at %}
           <div class="d-flex justify-content-between align-items-center gap-2 border-top pt-1">
             <span class="text-muted d-inline-flex align-items-center gap-1 text-nowrap">
               <i data-lucide="clock" class="text-primary" style="width: 11px; height: 11px;"></i>
               <span>Next Sync</span>
             </span>
+            {% if item.next_sync_at %}
             <span class="font-monospace fw-semibold text-primary text-nowrap">
               {{ item.next_sync_at | ist }}
             </span>
+            {% else %}
+            <span class="text-muted text-nowrap">Not configured</span>
+            {% endif %}
           </div>
-          {% endif %}
         </div>
 
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">

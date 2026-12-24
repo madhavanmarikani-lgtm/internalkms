@@ -3,7 +3,6 @@ import os
 from zoneinfo import ZoneInfo
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
-from apscheduler.triggers.interval import IntervalTrigger
 
 _scheduler = None
 _shutdown_registered = False
@@ -28,7 +27,7 @@ def get_sync_interval_hours(default=4) -> int:
 
 
 def get_next_langfuse_sync_time():
-    """Return the next scheduled Langfuse sync datetime (UTC), or None if scheduler is not active."""
+    """Return the next scheduled Langfuse sync datetime (IST-aligned CronTrigger)."""
     global _scheduler
     if _scheduler is not None and _scheduler.running:
         times = []
@@ -38,7 +37,26 @@ def get_next_langfuse_sync_time():
                 times.append(job.next_run_time)
         if times:
             return min(times)
-    return None
+
+    from datetime import datetime
+    ist_now = datetime.now(ZoneInfo('Asia/Kolkata'))
+    interval_trigger = _build_langfuse_sync_trigger(get_sync_interval_hours(4))
+    eod_trigger = CronTrigger(hour=23, minute=55, timezone=ZoneInfo('Asia/Kolkata'))
+    candidates = [
+        t for t in (
+            interval_trigger.get_next_fire_time(None, ist_now),
+            eod_trigger.get_next_fire_time(None, ist_now),
+        )
+        if t is not None
+    ]
+    return min(candidates) if candidates else None
+
+
+def _build_langfuse_sync_trigger(hours: int):
+    """Build a fixed IST clock-aligned CronTrigger so Render restarts never shift sync times."""
+    safe_hours = max(1, min(24, int(hours or 4)))
+    hour_expr = '0' if safe_hours >= 24 else f'*/{safe_hours}'
+    return CronTrigger(hour=hour_expr, minute=0, timezone=ZoneInfo('Asia/Kolkata'))
 
 
 def reschedule_langfuse_sync(hours: int):
@@ -50,7 +68,7 @@ def reschedule_langfuse_sync(hours: int):
         if job is not None:
             _scheduler.reschedule_job(
                 'hourly_langfuse_spend_sync',
-                trigger=IntervalTrigger(hours=safe_hours),
+                trigger=_build_langfuse_sync_trigger(safe_hours),
             )
     return safe_hours
 
@@ -95,7 +113,7 @@ def init_scheduler(app):
     )
     _scheduler.add_job(
         func=_langfuse_sync_job,
-        trigger=IntervalTrigger(hours=sync_hours),
+        trigger=_build_langfuse_sync_trigger(sync_hours),
         id='hourly_langfuse_spend_sync',
         replace_existing=True
     )
