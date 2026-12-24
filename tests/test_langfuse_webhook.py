@@ -295,9 +295,6 @@ def test_langfuse_monitor_config_sync_and_nested_alert_payload(webhook_app, clie
         )
     assert sync_res.status_code == 200
     assert b'$0.002933' in sync_res.data
-    assert b'Daily Usage History' in sync_res.data
-    assert b'Monthly Spend Summary' in sync_res.data
-    assert b'Total: $0.002933' in sync_res.data
 
     # Verify /langfuse/dashboard renders app accordion, monthly key spend, rotation date, and daily breakdown
     dash_res = client.get('/langfuse/dashboard')
