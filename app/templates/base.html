@@ -180,6 +180,13 @@
       </div>
 
       <div class="d-flex align-items-center gap-2 gap-md-3 flex-shrink-0">
+        {% if current_user.is_authenticated %}
+        <button type="button" id="cmdPaletteTrigger" class="btn btn-light border btn-sm d-inline-flex align-items-center gap-2 text-muted px-2 px-md-3" data-bs-toggle="modal" data-bs-target="#commandPaletteModal" title="Quick Search (Ctrl+K)">
+          <i data-lucide="search" style="width: 14px; height: 14px;"></i>
+          <span class="d-none d-md-inline small">Quick Search...</span>
+          <kbd class="d-none d-lg-inline bg-white text-muted border px-1 rounded" style="font-size: 0.68rem;">Ctrl+K</kbd>
+        </button>
+        {% endif %}
         {% if current_user.is_authenticated and not current_user.is_admin %}
         <button type="button" class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1 gap-sm-2 px-2 px-sm-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#dailyReportModal">
           <i data-lucide="clipboard-list"></i>
@@ -429,6 +436,28 @@
       });
     }
   </script>
+  {% endif %}
+
+  <!-- Command Palette Modal (Ctrl+K) -->
+  {% if current_user.is_authenticated %}
+  <div class="modal fade" id="commandPaletteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable" style="max-width: 600px;">
+      <div class="modal-content border-0 shadow-lg overflow-hidden" style="border-radius: 14px;">
+        <div class="p-3 border-bottom bg-light d-flex align-items-center gap-2">
+          <i data-lucide="search" class="text-primary flex-shrink-0" style="width: 18px; height: 18px;"></i>
+          <input type="text" id="cmdPaletteInput" class="form-control border-0 bg-transparent shadow-none p-0" placeholder="Search apps, API keys, providers, or pages..." autocomplete="off">
+          <kbd class="bg-white text-muted border px-2 py-1 rounded small">ESC</kbd>
+        </div>
+        <div class="modal-body p-2" id="cmdPaletteResults" style="max-height: 420px; min-height: 160px;">
+          <div class="text-center text-muted small py-4">Type to search or browse quick jumps...</div>
+        </div>
+        <div class="px-3 py-2 border-top bg-light d-flex justify-content-between align-items-center text-muted" style="font-size: 0.72rem;">
+          <span><kbd class="bg-white border px-1 rounded">↑</kbd> <kbd class="bg-white border px-1 rounded">↓</kbd> to navigate &bull; <kbd class="bg-white border px-1 rounded">Enter</kbd> to open</span>
+          <span>Ctrl + K</span>
+        </div>
+      </div>
+    </div>
+  </div>
   {% endif %}
 
   <!-- Change Password Modal -->

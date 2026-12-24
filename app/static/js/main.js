@@ -282,4 +282,116 @@ document.addEventListener('DOMContentLoaded', () => {
       showLoader();
     });
   }
+
+  // 11. Global Quick Search Command Palette (Ctrl + K / Cmd + K)
+  const cmdModalEl = document.getElementById('commandPaletteModal');
+  const cmdInput = document.getElementById('cmdPaletteInput');
+  const cmdResults = document.getElementById('cmdPaletteResults');
+  if (cmdModalEl && cmdInput && cmdResults && typeof bootstrap !== 'undefined') {
+    let activeIdx = -1;
+    let debounceTimer = null;
+
+    const escapeHtml = (str) => String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+    const getItems = () => Array.from(cmdResults.querySelectorAll('.cmd-palette-item'));
+
+    const updateActive = (nextIdx) => {
+      const items = getItems();
+      if (!items.length) {
+        activeIdx = -1;
+        return;
+      }
+      if (nextIdx < 0) nextIdx = items.length - 1;
+      if (nextIdx >= items.length) nextIdx = 0;
+      activeIdx = nextIdx;
+      items.forEach((el, i) => {
+        el.classList.toggle('active', i === activeIdx);
+        el.classList.toggle('bg-primary-subtle', i === activeIdx);
+      });
+      items[activeIdx].scrollIntoView({ block: 'nearest' });
+    };
+
+    const renderGroup = (label, items) => {
+      if (!items || !items.length) return '';
+      const rows = items.map(item => `
+        <a href="${escapeHtml(item.url)}" class="cmd-palette-item d-flex align-items-center justify-content-between gap-2 px-3 py-2 rounded text-decoration-none text-dark">
+          <div class="d-flex align-items-center gap-2 min-w-0">
+            <i data-lucide="${escapeHtml(item.icon || 'arrow-right')}" class="text-primary flex-shrink-0" style="width: 15px; height: 15px;"></i>
+            <div class="min-w-0">
+              <div class="fw-semibold small text-truncate">${escapeHtml(item.title)}</div>
+              <div class="text-muted text-truncate" style="font-size: 0.74rem;">${escapeHtml(item.subtitle)}</div>
+            </div>
+          </div>
+          <i data-lucide="corner-down-left" class="text-muted flex-shrink-0 opacity-50" style="width: 13px; height: 13px;"></i>
+        </a>
+      `).join('');
+      return `
+        <div class="mb-2">
+          <div class="px-3 py-1 text-uppercase fw-bold text-muted" style="font-size: 0.68rem; letter-spacing: 0.05em;">${escapeHtml(label)}</div>
+          ${rows}
+        </div>
+      `;
+    };
+
+    const fetchResults = (q) => {
+      fetch(`/api/quick-search?q=${encodeURIComponent(q)}`, { headers: { 'Accept': 'application/json' } })
+        .then(r => r.json())
+        .then(data => {
+          const html =
+            renderGroup('API Keys', data.keys) +
+            renderGroup('Applications', data.applications) +
+            renderGroup('Providers', data.providers) +
+            renderGroup('Pages', data.pages);
+
+          cmdResults.innerHTML = html || '<div class="text-center text-muted small py-4">No matching apps, keys, providers, or pages found.</div>';
+          if (typeof lucide !== 'undefined') lucide.createIcons();
+          activeIdx = -1;
+          updateActive(0);
+        })
+        .catch(() => {
+          cmdResults.innerHTML = '<div class="text-center text-danger small py-4">Search failed. Please try again.</div>';
+        });
+    };
+
+    cmdModalEl.addEventListener('shown.bs.modal', () => {
+      cmdInput.focus();
+      cmdInput.select();
+      fetchResults(cmdInput.value.trim());
+    });
+
+    cmdInput.addEventListener('input', () => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => fetchResults(cmdInput.value.trim()), 150);
+    });
+
+    cmdInput.addEventListener('keydown', (e) => {
+      const items = getItems();
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        updateActive(activeIdx + 1);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        updateActive(activeIdx - 1);
+      } else if (e.key === 'Enter' && activeIdx >= 0 && items[activeIdx]) {
+        e.preventDefault();
+        window.location.href = items[activeIdx].getAttribute('href');
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const instance = bootstrap.Modal.getOrCreateInstance(cmdModalEl);
+        if (cmdModalEl.classList.contains('show')) {
+          instance.hide();
+        } else {
+          instance.show();
+        }
+      }
+    });
+  }
 });

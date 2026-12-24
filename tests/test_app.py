@@ -336,3 +336,143 @@ def test_custom_404_page(test_client):
     auth_res = test_client.get('/another-missing-page')
     assert auth_res.status_code == 404
     assert b'Back to Dashboard' in auth_res.data
+
+
+def test_bulk_operations_and_csv_import_export(test_client, app):
+    import io
+    login(test_client, 'test_admin', 'AdminPass123')
+
+    # CSV Import
+    csv_body = (
+        "name,application,environment,provider,owner_name,team,allowed_models,expires_at\n"
+        "BulkKey_One,BulkApp,Production,OpenAI,Alice,Platform,gpt-4o,2027-01-15\n"
+        "BulkKey_Two,BulkApp,UAT,Google,Bob,AI Ops,gemini-2.5-flash,none\n"
+    )
+    res_import = test_client.post(
+        '/api-keys/import-csv',
+        data={'csv_file': (io.BytesIO(csv_body.encode('utf-8')), 'keys.csv')},
+        content_type='multipart/form-data',
+        follow_redirects=True,
+    )
+    assert res_import.status_code == 200
+    assert b'Imported 2 API key(s) successfully' in res_import.data
+
+    with app.app_context():
+        k1 = APIKeyMetadata.query.filter_by(name='BulkKey_One').first()
+        k2 = APIKeyMetadata.query.filter_by(name='BulkKey_Two').first()
+        assert k1 is not None and k2 is not None
+        ids = [str(k1.id), str(k2.id)]
+
+    # Bulk Assign Owner/Team
+    res_owner = test_client.post(
+        '/api-keys/bulk-update',
+        data={
+            'key_ids': ids,
+            'bulk_action': 'assign_owner',
+            'bulk_owner_name': 'Sharan',
+            'bulk_team': 'Core AI',
+        },
+        follow_redirects=True,
+    )
+    assert res_owner.status_code == 200
+    assert b'Bulk assigned owner/team' in res_owner.data
+
+    # Bulk Update Expiry
+    res_exp = test_client.post(
+        '/api-keys/bulk-update',
+        data={
+            'key_ids': ids,
+            'bulk_action': 'update_expiry',
+            'bulk_expires_at': '2027-02-20',
+        },
+        follow_redirects=True,
+    )
+    assert res_exp.status_code == 200
+    assert b'Bulk updated expiry date to 2027-02-20' in res_exp.data
+
+    # CSV Export
+    res_export = test_client.get(f"/api-keys/export-csv?ids={','.join(ids)}")
+    assert res_export.status_code == 200
+    assert b'BulkKey_One' in res_export.data
+    assert b'Sharan' in res_export.data
+
+
+def test_key_lifecycle_timeline_and_usage_summary(test_client, app):
+    from datetime import date
+    from app.models import LangfuseUsageHistory
+    login(test_client, 'test_admin', 'AdminPass123')
+
+    with app.app_context():
+        key = APIKeyMetadata.query.first()
+        assert key is not None
+        db.session.add(LangfuseUsageHistory(
+            key_id=key.id,
+            application_id=key.application_id,
+            usage_date=date(2026, 12, 20),
+            window='1d',
+            spend=0.05,
+            severity='OK',
+        ))
+        db.session.add(LangfuseUsageHistory(
+            key_id=key.id,
+            application_id=key.application_id,
+            usage_date=date(2026, 12, 21),
+            window='1d',
+            spend=0.50,
+            severity='ALERT',
+        ))
+        db.session.commit()
+        key_id = key.id
+
+    res = test_client.get(f'/api-keys/{key_id}')
+    assert res.status_code == 200
+    assert b'Key Lifecycle &amp; Usage Timeline' in res.data
+    assert b'API Key Registered' in res.data
+    assert b'Spend Spike on 2026-12-21' in res.data
+
+
+def test_langfuse_mom_comparison(test_client, app):
+    from datetime import date
+    from app.models import LangfuseUsageHistory
+    login(test_client, 'test_admin', 'AdminPass123')
+
+    with app.app_context():
+        key = APIKeyMetadata.query.first()
+        assert key is not None
+        db.session.add(LangfuseUsageHistory(
+            key_id=key.id,
+            application_id=key.application_id,
+            usage_date=date(2026, 11, 15),
+            window='1d',
+            spend=1.00,
+            severity='OK',
+        ))
+        db.session.add(LangfuseUsageHistory(
+            key_id=key.id,
+            application_id=key.application_id,
+            usage_date=date(2026, 12, 15),
+            window='1d',
+            spend=1.50,
+            severity='OK',
+        ))
+        db.session.commit()
+
+    res = test_client.get('/langfuse/dashboard?month=2026-12')
+    assert res.status_code == 200
+    assert b'Month-over-Month Comparison (2026-12 vs 2026-11)' in res.data
+    assert b'momComparisonChart' in res.data
+
+
+def test_quick_search_command_palette_api(test_client):
+    login(test_client, 'test_viewer', 'ViewerPass123')
+    res = test_client.get('/api/quick-search?q=Langfuse')
+    assert res.status_code == 200
+    payload = res.get_json()
+    assert 'pages' in payload
+    assert 'keys' in payload
+    assert 'applications' in payload
+    assert 'providers' in payload
+    assert any('Langfuse' in p['title'] for p in payload['pages'])
+    # Viewer should not see admin-only pages
+    res_admin_page = test_client.get('/api/quick-search?q=User Management').get_json()
+    assert not any(p['title'] == 'User Management' for p in res_admin_page['pages'])

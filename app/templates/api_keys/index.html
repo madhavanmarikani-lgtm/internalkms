@@ -13,7 +13,15 @@
     </div>
     <p class="text-muted small mb-0">Manage OpenAI, Google, Claude, Kling &amp; Seedance keys across Production &amp; UAT.</p>
   </div>
-  <div class="d-flex gap-2">
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('api_keys.export_csv', provider=current_provider, environment=current_env, status=current_status, application_id=current_app, q=search_query) }}" class="btn btn-light border btn-sm px-3 d-inline-flex align-items-center gap-2">
+      <i data-lucide="download"></i><span>Export CSV</span>
+    </a>
+    {% if current_user.is_admin %}
+    <button type="button" class="btn btn-light border btn-sm px-3 d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#importCsvModal">
+      <i data-lucide="upload"></i><span>Import CSV</span>
+    </button>
+    {% endif %}
     {% if not current_user.is_admin %}
     <button type="button" class="btn btn-primary btn-sm px-3 d-inline-flex align-items-center gap-2 shadow-sm" data-bs-toggle="modal" data-bs-target="#dailyReportModal">
       <i data-lucide="clipboard-list"></i><span>Get Daily Report</span>
@@ -115,12 +123,55 @@
   </form>
 </div>
 
+<!-- Bulk Operations Bar (Admin Only, shown when keys are checked) -->
+{% if current_user.is_admin %}
+<div id="bulkActionBar" class="card card-custom p-3 mb-3 border-primary d-none" style="background: #F8FAFC;">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge bg-primary rounded-pill px-3 py-2" id="bulkSelectedCount">0 selected</span>
+      <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none p-0" id="bulkClearBtn">Clear</button>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <form method="POST" action="{{ url_for('api_keys.bulk_update') }}" id="bulkExpiryForm" class="d-flex flex-wrap align-items-center gap-2 border-end pe-2 me-1">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="bulk_action" value="update_expiry">
+        <div class="bulk-hidden-ids"></div>
+        <input type="date" name="bulk_expires_at" class="form-control form-control-sm" style="width: auto;" title="New Expiry Date">
+        <div class="form-check form-check-inline mb-0 small">
+          <input class="form-check-input" type="checkbox" name="bulk_no_expiry" value="1" id="bulkNoExpiryCheck">
+          <label class="form-check-label text-muted" for="bulkNoExpiryCheck">No Expiry</label>
+        </div>
+        <button type="submit" class="btn btn-sm btn-outline-primary">Update Expiry</button>
+      </form>
+
+      <form method="POST" action="{{ url_for('api_keys.bulk_update') }}" id="bulkOwnerForm" class="d-flex flex-wrap align-items-center gap-2 border-end pe-2 me-1">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="bulk_action" value="assign_owner">
+        <div class="bulk-hidden-ids"></div>
+        <input type="text" name="bulk_owner_name" class="form-control form-control-sm" style="width: 130px;" placeholder="Owner name">
+        <input type="text" name="bulk_team" class="form-control form-control-sm" style="width: 120px;" placeholder="Team">
+        <button type="submit" class="btn btn-sm btn-outline-secondary">Assign Owner/Team</button>
+      </form>
+
+      <button type="button" id="bulkExportBtn" class="btn btn-sm btn-light border d-inline-flex align-items-center gap-1">
+        <i data-lucide="download" style="width: 14px; height: 14px;"></i><span>Export Selected</span>
+      </button>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 <!-- Inventory Table -->
 <div class="card card-custom overflow-hidden">
   <div class="table-responsive">
     <table class="table table-saas mb-0 align-middle">
       <thead>
         <tr>
+          {% if current_user.is_admin %}
+          <th style="width: 36px;">
+            <input type="checkbox" class="form-check-input" id="selectAllKeys" title="Select All">
+          </th>
+          {% endif %}
           <th>Key &amp; Application</th>
           <th>Identifiers</th>
           <th>Owner</th>
@@ -138,6 +189,11 @@
           {% set is_expired = (days_left is not none and days_left < 0 and key.status != 'Revoked') %}
 
           <tr class="{% if is_critical_7d %}row-expiring-7d{% endif %}">
+            {% if current_user.is_admin %}
+            <td>
+              <input type="checkbox" class="form-check-input bulk-key-checkbox" value="{{ key.id }}" aria-label="Select {{ key.name }}">
+            </td>
+            {% endif %}
             <td>
               <a href="{{ url_for('api_keys.detail', key_id=key.id) }}" class="fw-semibold text-dark text-decoration-none d-inline-block mb-1">{{ key.name }}</a>
               <div class="d-flex flex-wrap align-items-center gap-1">
@@ -297,11 +353,110 @@
           {% endfor %}
         {% else %}
           <tr>
-            <td colspan="7" class="text-center py-5 text-muted">No API keys found matching your filters.</td>
+            <td colspan="{{ 8 if current_user.is_admin else 7 }}" class="text-center py-5 text-muted">No API keys found matching your filters.</td>
           </tr>
         {% endif %}
       </tbody>
     </table>
   </div>
 </div>
+
+{% if current_user.is_admin %}
+<!-- Bulk CSV Import Modal -->
+<div class="modal fade" id="importCsvModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <form method="POST" action="{{ url_for('api_keys.import_csv') }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-content border-0 shadow-lg" style="border-radius: 12px;">
+        <div class="modal-header bg-light border-bottom">
+          <h6 class="modal-title fw-bold d-flex align-items-center gap-2">
+            <i data-lucide="upload" class="text-primary"></i>
+            <span>Bulk Import API Keys (CSV)</span>
+          </h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Select CSV File *</label>
+            <input type="file" class="form-control form-control-sm" name="csv_file" accept=".csv,text/csv" required>
+          </div>
+          <div class="alert alert-light border small mb-0">
+            <div class="fw-semibold mb-1">Expected CSV Columns:</div>
+            <code class="d-block text-break mb-2">name,application,environment,provider,owner_name,team,allowed_models,expires_at</code>
+            <div class="text-muted">
+              &bull; Required: <code>name</code>, <code>provider</code>, <code>owner_name</code><br>
+              &bull; <code>expires_at</code>: <code>YYYY-MM-DD</code> or <code>none</code> (defaults to +30 days)
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-top">
+          <button type="button" class="btn btn-sm btn-light border" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-sm btn-primary">Import Keys</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+{% if current_user.is_admin %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const selectAll = document.getElementById('selectAllKeys');
+  const checkboxes = Array.from(document.querySelectorAll('.bulk-key-checkbox'));
+  const bar = document.getElementById('bulkActionBar');
+  const countBadge = document.getElementById('bulkSelectedCount');
+  const clearBtn = document.getElementById('bulkClearBtn');
+  const exportBtn = document.getElementById('bulkExportBtn');
+  const hiddenContainers = document.querySelectorAll('.bulk-hidden-ids');
+
+  function syncSelection() {
+    const selected = checkboxes.filter(cb => cb.checked).map(cb => cb.value);
+    if (selected.length > 0) {
+      bar.classList.remove('d-none');
+      countBadge.textContent = `${selected.length} selected`;
+    } else {
+      bar.classList.add('d-none');
+    }
+    hiddenContainers.forEach(container => {
+      container.innerHTML = '';
+      selected.forEach(id => {
+        const inp = document.createElement('input');
+        inp.type = 'hidden';
+        inp.name = 'key_ids';
+        inp.value = id;
+        container.appendChild(inp);
+      });
+    });
+    if (selectAll) {
+      selectAll.checked = checkboxes.length > 0 && selected.length === checkboxes.length;
+      selectAll.indeterminate = selected.length > 0 && selected.length < checkboxes.length;
+    }
+  }
+
+  if (selectAll) {
+    selectAll.addEventListener('change', () => {
+      checkboxes.forEach(cb => { cb.checked = selectAll.checked; });
+      syncSelection();
+    });
+  }
+  checkboxes.forEach(cb => cb.addEventListener('change', syncSelection));
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      checkboxes.forEach(cb => { cb.checked = false; });
+      syncSelection();
+    });
+  }
+  if (exportBtn) {
+    exportBtn.addEventListener('click', () => {
+      const selected = checkboxes.filter(cb => cb.checked).map(cb => cb.value);
+      if (!selected.length) return;
+      window.location.href = `{{ url_for('api_keys.export_csv') }}?ids=${encodeURIComponent(selected.join(','))}`;
+    });
+  }
+});
+</script>
+{% endif %}
 {% endblock %}

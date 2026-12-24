@@ -41,7 +41,14 @@
         <i data-lucide="dollar-sign" class="text-primary"></i>
       </div>
       <div class="h3 fw-bold mb-0 font-monospace">{{ grand_total_spend | usd }}</div>
-      <div class="small text-muted mt-1">Across all Daily (1d) synced keys</div>
+      <div class="small text-muted mt-1 d-flex flex-wrap align-items-center gap-2">
+        <span>vs {{ prev_month }}: {{ prev_grand_total_spend | usd }}</span>
+        {% if mom_total_pct is not none %}
+          <span class="badge {% if mom_total_pct > 0 %}bg-danger-subtle text-danger{% elif mom_total_pct < 0 %}bg-success-subtle text-success{% else %}bg-light text-muted{% endif %} font-monospace">
+            {{ '+' if mom_total_pct > 0 else '' }}{{ mom_total_pct }}%
+          </span>
+        {% endif %}
+      </div>
     </div>
   </div>
   <div class="col-sm-6 col-xl-3">
@@ -107,6 +114,28 @@
   </div>
 </div>
 
+<!-- Month-over-Month (MoM) Comparison Chart -->
+<div class="card card-custom p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+      <i data-lucide="git-compare" class="text-primary"></i>
+      <span>Month-over-Month Comparison ({{ current_month }} vs {{ prev_month }})</span>
+    </h6>
+    <div class="d-flex align-items-center gap-2 small">
+      <span class="badge bg-primary-subtle text-primary border">{{ current_month }}: {{ grand_total_spend | usd }}</span>
+      <span class="badge bg-light text-muted border">{{ prev_month }}: {{ prev_grand_total_spend | usd }}</span>
+      {% if mom_total_pct is not none %}
+        <span class="badge {% if mom_total_pct > 0 %}bg-danger-subtle text-danger border border-danger-subtle{% elif mom_total_pct < 0 %}bg-success-subtle text-success border border-success-subtle{% else %}bg-light text-muted border{% endif %} font-monospace">
+          {{ '+' if mom_total_pct > 0 else '' }}{{ mom_total_pct }}%
+        </span>
+      {% endif %}
+    </div>
+  </div>
+  <div style="position: relative; height: 240px;">
+    <canvas id="momComparisonChart"></canvas>
+  </div>
+</div>
+
 <!-- Provider-Wise Usage & Total Spend -->
 <div class="card card-custom p-4 mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -126,6 +155,8 @@
           <th>Active Keys</th>
           <th>Synced Keys</th>
           <th style="min-width: 140px;">Share</th>
+          <th class="text-end">{{ prev_month }}</th>
+          <th class="text-end">MoM %</th>
           <th class="text-end">Total Spend</th>
         </tr>
       </thead>
@@ -145,11 +176,21 @@
               <span class="text-muted font-monospace" style="min-width: 40px;">{{ ps.share_pct }}%</span>
             </div>
           </td>
+          <td class="text-end font-monospace text-muted">{{ ps.prev_spend | usd }}</td>
+          <td class="text-end">
+            {% if ps.mom_pct is not none %}
+              <span class="badge {% if ps.mom_pct > 0 %}bg-danger-subtle text-danger{% elif ps.mom_pct < 0 %}bg-success-subtle text-success{% else %}bg-light text-muted{% endif %} font-monospace">
+                {{ '+' if ps.mom_pct > 0 else '' }}{{ ps.mom_pct }}%
+              </span>
+            {% else %}
+              <span class="text-muted small">—</span>
+            {% endif %}
+          </td>
           <td class="text-end fw-bold font-monospace">{{ ps.total_spend | usd }}</td>
         </tr>
         {% else %}
         <tr>
-          <td colspan="5" class="text-center py-3 text-muted">No active providers found.</td>
+          <td colspan="7" class="text-center py-3 text-muted">No active providers found.</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -160,6 +201,16 @@
           <td>{{ total_keys }}</td>
           <td>{{ total_synced_keys }}</td>
           <td>100%</td>
+          <td class="text-end font-monospace text-muted">{{ prev_grand_total_spend | usd }}</td>
+          <td class="text-end">
+            {% if mom_total_pct is not none %}
+              <span class="badge {% if mom_total_pct > 0 %}bg-danger-subtle text-danger{% elif mom_total_pct < 0 %}bg-success-subtle text-success{% else %}bg-light text-muted{% endif %} font-monospace">
+                {{ '+' if mom_total_pct > 0 else '' }}{{ mom_total_pct }}%
+              </span>
+            {% else %}
+              <span class="text-muted small">—</span>
+            {% endif %}
+          </td>
           <td class="text-end font-monospace text-primary">{{ grand_total_spend | usd }}</td>
         </tr>
       </tfoot>
@@ -189,11 +240,16 @@
               <span class="fw-bold text-dark">{{ app_obj.name }}</span>
               <span class="badge bg-light text-muted border">{{ item.key_count }} {{ 'Key' if item.key_count == 1 else 'Keys' }}</span>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
               <span class="small text-muted">Monthly Spend:</span>
               <span class="badge {% if item.total_spend > 0 %}bg-primary-subtle text-primary border border-primary-subtle{% else %}bg-light text-muted border{% endif %} font-monospace px-2 py-1" style="font-size: 0.82rem;">
                 {{ item.total_spend | usd }}
               </span>
+              {% if item.mom_pct is not none %}
+                <span class="badge {% if item.mom_pct > 0 %}bg-danger-subtle text-danger border border-danger-subtle{% elif item.mom_pct < 0 %}bg-success-subtle text-success border border-success-subtle{% else %}bg-light text-muted border{% endif %} font-monospace" style="font-size: 0.74rem;" title="vs {{ prev_month }}: {{ item.prev_spend | usd }}">
+                  {{ '+' if item.mom_pct > 0 else '' }}{{ item.mom_pct }}%
+                </span>
+              {% endif %}
             </div>
           </div>
         </button>
@@ -358,6 +414,58 @@ document.addEventListener('DOMContentLoaded', () => {
           tooltip: {
             callbacks: {
               label: (ctx) => ' ' + ctx.label + ': ' + fmtUsd(ctx.parsed)
+            }
+          }
+        }
+      }
+    });
+  }
+  const momLabels = {{ (mom_chart_labels or []) | tojson }};
+  const momCurrent = {{ (mom_chart_current or []) | tojson }};
+  const momPrev = {{ (mom_chart_prev or []) | tojson }};
+  const momCtx = document.getElementById('momComparisonChart');
+  if (momCtx && typeof Chart !== 'undefined') {
+    new Chart(momCtx.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: momLabels,
+        datasets: [
+          {
+            label: {{ prev_month | tojson }},
+            data: momPrev,
+            backgroundColor: 'rgba(148, 163, 184, 0.6)',
+            borderColor: '#64748B',
+            borderWidth: 1,
+            borderRadius: 5,
+            maxBarThickness: 28
+          },
+          {
+            label: {{ current_month | tojson }},
+            data: momCurrent,
+            backgroundColor: 'rgba(37, 99, 235, 0.82)',
+            borderColor: '#2563EB',
+            borderWidth: 1,
+            borderRadius: 5,
+            maxBarThickness: 28
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => ' ' + ctx.dataset.label + ': ' + fmtUsd(ctx.parsed.y)
+            }
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              callback: (v) => fmtUsd(v)
             }
           }
         }

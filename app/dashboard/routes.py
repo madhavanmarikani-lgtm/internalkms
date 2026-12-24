@@ -1,9 +1,10 @@
 from datetime import datetime, timezone, timedelta
-from flask import Blueprint, render_template
+from flask import Blueprint, jsonify, render_template, request, url_for
 from flask_login import login_required, current_user
 from sqlalchemy import func
 from app.extensions import db
 from app.models import APIKeyMetadata, Application, ExpiryAlert, AuditLog, KeyRotationLog
+from app.services.catalog_service import get_active_providers
 from app.services.expiry_service import check_and_update_expiry_statuses
 
 dashboard_bp = Blueprint('dashboard', __name__)
@@ -97,3 +98,82 @@ def index():
         expiring_7d=expiring_7d,
         all_keys=all_keys
     )
+
+
+@dashboard_bp.route('/api/quick-search', methods=['GET'])
+@login_required
+def quick_search():
+    q = (request.args.get('q') or '').strip()
+    q_lower = q.lower()
+
+    all_pages = [
+        {'title': 'Dashboard', 'subtitle': 'Overview & key status', 'url': url_for('dashboard.index'), 'icon': 'layout-dashboard', 'admin_only': False},
+        {'title': 'API Keys Inventory', 'subtitle': 'Manage & search API keys', 'url': url_for('api_keys.index'), 'icon': 'key-round', 'admin_only': False},
+        {'title': 'Applications', 'subtitle': 'Registered apps & environments', 'url': url_for('applications.index'), 'icon': 'layers', 'admin_only': False},
+        {'title': 'Key Rotation', 'subtitle': 'Rotate expiring keys', 'url': url_for('rotation.index'), 'icon': 'refresh-cw', 'admin_only': True},
+        {'title': 'Expiry Alerts', 'subtitle': 'Upcoming & overdue expiries', 'url': url_for('alerts.index'), 'icon': 'bell-ring', 'admin_only': False},
+        {'title': 'Langfuse Usage', 'subtitle': 'Spend dashboard & MoM charts', 'url': url_for('langfuse.dashboard'), 'icon': 'bar-chart-3', 'admin_only': False},
+        {'title': 'Langfuse Alerts', 'subtitle': 'Webhooks & daily spend alerts', 'url': url_for('langfuse.index'), 'icon': 'webhook', 'admin_only': False},
+        {'title': 'Audit Logs', 'subtitle': 'Security & activity trail', 'url': url_for('audit.index'), 'icon': 'file-text', 'admin_only': True},
+        {'title': 'User Management', 'subtitle': 'Manage KMS users & roles', 'url': url_for('admin.users'), 'icon': 'users', 'admin_only': True},
+        {'title': 'Email Monitoring', 'subtitle': 'SMTP & alert delivery logs', 'url': url_for('admin.email_monitoring'), 'icon': 'mail', 'admin_only': True},
+        {'title': 'Database Browser', 'subtitle': 'Inspect tables & records', 'url': url_for('admin.database'), 'icon': 'database', 'admin_only': True},
+        {'title': 'Admin Settings', 'subtitle': 'Sync schedule & system config', 'url': url_for('admin.settings'), 'icon': 'settings', 'admin_only': True},
+    ]
+    pages = [
+        {k: v for k, v in p.items() if k != 'admin_only'}
+        for p in all_pages
+        if (not p['admin_only'] or current_user.is_admin)
+        and (not q_lower or q_lower in p['title'].lower() or q_lower in p['subtitle'].lower())
+    ][:6]
+
+    app_q = Application.query
+    if q:
+        term = f"%{q}%"
+        app_q = app_q.filter((Application.name.ilike(term)) | (Application.owner_team.ilike(term)))
+    applications = [
+        {
+            'title': a.name,
+            'subtitle': f"{a.environment} • {a.owner_team}",
+            'url': url_for('api_keys.index', application_id=a.id),
+            'icon': 'layers',
+        }
+        for a in app_q.order_by(Application.name.asc()).limit(6).all()
+    ]
+
+    key_q = APIKeyMetadata.query
+    if q:
+        term = f"%{q}%"
+        key_q = key_q.filter(
+            (APIKeyMetadata.name.ilike(term)) |
+            (APIKeyMetadata.provider.ilike(term)) |
+            (APIKeyMetadata.owner_name.ilike(term)) |
+            (APIKeyMetadata.allowed_models.ilike(term))
+        )
+    keys = [
+        {
+            'title': k.name,
+            'subtitle': f"{k.provider} • {k.environment} • {k.owner_name}",
+            'url': url_for('api_keys.detail', key_id=k.id),
+            'icon': 'key-round',
+        }
+        for k in key_q.order_by(APIKeyMetadata.created_at.desc()).limit(8).all()
+    ]
+
+    providers = [
+        {
+            'title': p,
+            'subtitle': 'Filter API keys by provider',
+            'url': url_for('api_keys.index', provider=p),
+            'icon': 'cpu',
+        }
+        for p in get_active_providers()
+        if not q_lower or q_lower in p.lower()
+    ][:5]
+
+    return jsonify({
+        'pages': pages,
+        'applications': applications,
+        'keys': keys,
+        'providers': providers,
+    })

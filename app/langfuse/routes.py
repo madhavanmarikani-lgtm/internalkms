@@ -244,8 +244,30 @@ def dashboard():
     for k in active_keys:
         keys_by_app.setdefault(k.application_id, []).append(k)
 
+    # Previous month range for Month-over-Month (MoM) comparison
+    prev_month_start = date(sel_year - 1, 12, 1) if sel_month == 1 else date(sel_year, sel_month - 1, 1)
+    prev_month_str = prev_month_start.strftime('%Y-%m')
+    prev_month_rows = (
+        LangfuseUsageHistory.query
+        .filter(
+            LangfuseUsageHistory.window == '1d',
+            LangfuseUsageHistory.usage_date >= prev_month_start,
+            LangfuseUsageHistory.usage_date < month_start,
+        )
+        .all()
+    )
+    prev_spend_by_key = {}
+    for prow in prev_month_rows:
+        prev_spend_by_key[prow.key_id] = prev_spend_by_key.get(prow.key_id, 0.0) + float(prow.spend or 0.0)
+
+    def _calc_mom_pct(curr_val, prev_val):
+        if prev_val and prev_val > 0:
+            return round(((curr_val - prev_val) / prev_val) * 100.0, 1)
+        return None
+
     app_cards = []
     grand_total_spend = 0.0
+    prev_grand_total_spend = 0.0
     total_synced_keys = 0
 
     for app_obj in applications:
@@ -254,15 +276,20 @@ def dashboard():
             continue
         key_items = []
         app_total_spend = 0.0
+        app_prev_spend = 0.0
         for k in app_keys:
             daily_rows = rows_by_key.get(k.id, [])
             key_monthly_spend = sum(float(r.spend or 0.0) for r in daily_rows)
+            key_prev_spend = float(prev_spend_by_key.get(k.id, 0.0))
             app_total_spend += key_monthly_spend
+            app_prev_spend += key_prev_spend
             if daily_rows:
                 total_synced_keys += 1
             key_items.append({
                 'key': k,
                 'monthly_spend': key_monthly_spend,
+                'prev_spend': key_prev_spend,
+                'mom_pct': _calc_mom_pct(key_monthly_spend, key_prev_spend),
                 'days_tracked': len(daily_rows),
                 'daily_rows': daily_rows,
                 'last_rotated': k.last_rotated_at.strftime('%Y-%m-%d') if k.last_rotated_at else 'Never',
@@ -271,16 +298,22 @@ def dashboard():
             })
 
         app_total_spend = float(app_total_spend)
+        app_prev_spend = float(app_prev_spend)
         grand_total_spend += app_total_spend
+        prev_grand_total_spend += app_prev_spend
         app_cards.append({
             'app': app_obj,
             'total_spend': app_total_spend,
+            'prev_spend': app_prev_spend,
+            'mom_pct': _calc_mom_pct(app_total_spend, app_prev_spend),
             'key_items': key_items,
             'key_count': len(key_items),
         })
 
     app_cards.sort(key=lambda x: x['total_spend'], reverse=True)
     grand_total_spend = float(grand_total_spend)
+    prev_grand_total_spend = float(prev_grand_total_spend)
+    mom_total_pct = _calc_mom_pct(grand_total_spend, prev_grand_total_spend)
 
     # Provider-wise monthly spend summary
     provider_agg = {}
@@ -291,8 +324,10 @@ def dashboard():
             'key_count': 0,
             'synced_keys': 0,
             'total_spend': 0.0,
+            'prev_spend': 0.0,
         })
         p_entry['key_count'] += 1
+        p_entry['prev_spend'] += float(prev_spend_by_key.get(k.id, 0.0))
         daily_rows = rows_by_key.get(k.id, [])
         if daily_rows:
             p_entry['synced_keys'] += 1
@@ -301,18 +336,25 @@ def dashboard():
     provider_summary = []
     for p_entry in provider_agg.values():
         sp = float(p_entry['total_spend'])
+        prev_sp = float(p_entry['prev_spend'])
         pct = (sp / grand_total_spend * 100.0) if grand_total_spend > 0 else 0.0
         provider_summary.append({
             'provider': p_entry['provider'],
             'key_count': p_entry['key_count'],
             'synced_keys': p_entry['synced_keys'],
             'total_spend': sp,
+            'prev_spend': prev_sp,
+            'mom_pct': _calc_mom_pct(sp, prev_sp),
             'share_pct': round(pct, 1),
         })
     provider_summary.sort(key=lambda x: x['total_spend'], reverse=True)
 
     app_chart_labels = [item['app'].name for item in app_cards if item['total_spend'] > 0]
     app_chart_values = [float(item['total_spend']) for item in app_cards if item['total_spend'] > 0]
+    mom_app_items = [item for item in app_cards if item['total_spend'] > 0 or item['prev_spend'] > 0][:10]
+    mom_chart_labels = [item['app'].name for item in mom_app_items]
+    mom_chart_current = [float(item['total_spend']) for item in mom_app_items]
+    mom_chart_prev = [float(item['prev_spend']) for item in mom_app_items]
     sync_interval_hours = int(SystemSetting.get_value('langfuse_sync_interval_hours', '4') or 4)
 
     return render_template(
@@ -323,7 +365,13 @@ def dashboard():
         daily_trend_values=daily_trend_values,
         app_chart_labels=app_chart_labels,
         app_chart_values=app_chart_values,
+        mom_chart_labels=mom_chart_labels,
+        mom_chart_current=mom_chart_current,
+        mom_chart_prev=mom_chart_prev,
         grand_total_spend=grand_total_spend,
+        prev_grand_total_spend=prev_grand_total_spend,
+        mom_total_pct=mom_total_pct,
+        prev_month=prev_month_str,
         total_apps=len(app_cards),
         total_keys=len(active_keys),
         total_synced_keys=total_synced_keys,
