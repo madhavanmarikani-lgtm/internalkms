@@ -33,26 +33,25 @@ def get_next_langfuse_sync_time():
     ist_tz = ZoneInfo('Asia/Kolkata')
     ist_now = datetime.now(ist_tz)
 
-    if _scheduler is not None and _scheduler.running:
-        times = []
-        for job_id in ('hourly_langfuse_spend_sync', 'daily_eod_langfuse_spend_snapshot'):
+    job_triggers = {
+        'hourly_langfuse_spend_sync': _build_langfuse_sync_trigger(get_sync_interval_hours(4)),
+        'daily_eod_langfuse_spend_snapshot': CronTrigger(hour=23, minute=55, timezone=ist_tz),
+    }
+
+    candidates = []
+    for job_id, trigger in job_triggers.items():
+        next_dt = None
+        if _scheduler is not None and _scheduler.running:
             job = _scheduler.get_job(job_id)
             if job is not None and job.next_run_time is not None:
                 nrt = job.next_run_time if job.next_run_time.tzinfo else job.next_run_time.replace(tzinfo=ist_tz)
                 if nrt.astimezone(ist_tz) > ist_now:
-                    times.append(nrt)
-        if times:
-            return min(times)
+                    next_dt = nrt
+        if next_dt is None:
+            next_dt = trigger.get_next_fire_time(None, ist_now)
+        if next_dt is not None:
+            candidates.append(next_dt)
 
-    interval_trigger = _build_langfuse_sync_trigger(get_sync_interval_hours(4))
-    eod_trigger = CronTrigger(hour=23, minute=55, timezone=ist_tz)
-    candidates = [
-        t for t in (
-            interval_trigger.get_next_fire_time(None, ist_now),
-            eod_trigger.get_next_fire_time(None, ist_now),
-        )
-        if t is not None
-    ]
     return min(candidates) if candidates else None
 
 
