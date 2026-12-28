@@ -1,5 +1,6 @@
 import os
 from datetime import timedelta
+from urllib.parse import quote_plus
 from dotenv import load_dotenv
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -12,14 +13,27 @@ class Config:
     INSTANCE_DIR = os.path.join(BASE_DIR, 'instance')
     os.makedirs(INSTANCE_DIR, exist_ok=True)
     _raw_db_url = os.environ.get('DATABASE_URL', '').strip()
+    if not _raw_db_url:
+        _db_host = os.environ.get('DB_HOST', '').strip()
+        _db_name = os.environ.get('DB_NAME', '').strip()
+        _db_user = os.environ.get('DB_USER', '').strip()
+        _db_pass = os.environ.get('DB_PASSWORD', '')
+        if _db_host or _db_name or _db_user:
+            _db_engine = os.environ.get('DB_ENGINE', 'mysql').strip().lower()
+            _db_port = os.environ.get('DB_PORT', '5432' if _db_engine.startswith('postg') else '3306').strip()
+            _scheme = 'postgresql+psycopg2' if _db_engine.startswith('postg') else 'mysql+pymysql'
+            _auth = f"{quote_plus(_db_user)}:{quote_plus(_db_pass)}@" if _db_user else ''
+            _raw_db_url = f"{_scheme}://{_auth}{_db_host or 'localhost'}:{_db_port}/{_db_name}"
     if _raw_db_url.startswith('postgres://'):
         _raw_db_url = _raw_db_url.replace('postgres://', 'postgresql+psycopg2://', 1)
     elif _raw_db_url.startswith('postgresql://'):
         _raw_db_url = _raw_db_url.replace('postgresql://', 'postgresql+psycopg2://', 1)
+    elif _raw_db_url.startswith('mysql://'):
+        _raw_db_url = _raw_db_url.replace('mysql://', 'mysql+pymysql://', 1)
     SQLALCHEMY_DATABASE_URI = _raw_db_url or f"sqlite:///{os.path.join(INSTANCE_DIR, 'ai_key_manager.db')}"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    SQLALCHEMY_ENGINE_OPTIONS = (
-        {
+    if SQLALCHEMY_DATABASE_URI.startswith('postgresql'):
+        SQLALCHEMY_ENGINE_OPTIONS = {
             'pool_pre_ping': True,
             'pool_recycle': 180,
             'pool_use_lifo': True,
@@ -30,9 +44,17 @@ class Config:
                 'keepalives_count': 5,
             },
         }
-        if SQLALCHEMY_DATABASE_URI.startswith('postgresql')
-        else {}
-    )
+    elif SQLALCHEMY_DATABASE_URI.startswith('mysql'):
+        SQLALCHEMY_ENGINE_OPTIONS = {
+            'pool_pre_ping': True,
+            'pool_recycle': 180,
+            'pool_use_lifo': True,
+            'connect_args': {
+                'charset': 'utf8mb4',
+            },
+        }
+    else:
+        SQLALCHEMY_ENGINE_OPTIONS = {}
     
     # Session security
     SESSION_COOKIE_HTTPONLY = True
