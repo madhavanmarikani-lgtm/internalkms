@@ -237,8 +237,11 @@
               <span>Next Sync</span>
             </span>
             {% if item.next_sync_at %}
-            <span class="font-monospace fw-semibold text-primary text-nowrap">
-              {{ item.next_sync_at | ist }}
+            <span class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-end">
+              <span class="font-monospace fw-semibold text-primary text-nowrap">{{ item.next_sync_at | ist }}</span>
+              <span class="badge bg-primary-subtle text-primary border font-monospace next-sync-timer"
+                    data-next-sync-iso="{{ item.next_sync_at.isoformat() }}"
+                    style="font-size: 0.65rem;">--</span>
             </span>
             {% else %}
             <span class="text-muted text-nowrap">Not configured</span>
@@ -481,4 +484,39 @@
     </table>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const timers = document.querySelectorAll('.next-sync-timer[data-next-sync-iso]');
+  if (!timers.length) return;
+
+  function updateTimers() {
+    const nowMs = Date.now();
+    timers.forEach((el) => {
+      const targetMs = Date.parse(el.getAttribute('data-next-sync-iso'));
+      if (Number.isNaN(targetMs)) {
+        el.textContent = '--';
+        return;
+      }
+      const diffSec = Math.floor((targetMs - nowMs) / 1000);
+      if (diffSec <= 0) {
+        el.textContent = 'Syncing soon';
+        el.classList.remove('bg-primary-subtle', 'text-primary');
+        el.classList.add('bg-success-subtle', 'text-success');
+        return;
+      }
+      const hrs = Math.floor(diffSec / 3600);
+      const mins = Math.floor((diffSec % 3600) / 60);
+      const secs = diffSec % 60;
+      const pad = (n) => String(n).padStart(2, '0');
+      el.textContent = hrs > 0 ? `in ${hrs}h ${pad(mins)}m ${pad(secs)}s` : `in ${pad(mins)}m ${pad(secs)}s`;
+    });
+  }
+
+  updateTimers();
+  setInterval(updateTimers, 1000);
+});
+</script>
 {% endblock %}
