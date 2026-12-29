@@ -4,7 +4,7 @@ from datetime import datetime, timezone, timedelta
 from flask import Blueprint, render_template, request, redirect, url_for, flash, Response
 from flask_login import login_required, current_user
 from app.extensions import db
-from app.models import APIKeyMetadata, Application, KeyRotationLog, ExpiryAlert, LangfuseUsageHistory
+from app.models import APIKeyMetadata, Application, KeyRotationLog, ExpiryAlert, LangfuseAlertLog, LangfuseUsageHistory
 from app.auth.decorators import admin_required
 from app.services.audit_service import log_audit
 from app.services.catalog_service import get_active_providers, get_provider_fields_map, get_provider_models_map
@@ -654,6 +654,8 @@ def import_csv():
 def delete(key_id):
     key = APIKeyMetadata.query.get_or_404(key_id)
     key_name = key.name
+    LangfuseUsageHistory.query.filter_by(key_id=key.id).delete()
+    LangfuseAlertLog.query.filter_by(key_id=key.id).update({'key_id': None})
     db.session.delete(key)
     db.session.commit()
     

@@ -376,6 +376,13 @@ def lock_database():
     return redirect(url_for('admin.database'))
 
 
+def _quote_ident(name: str) -> str:
+    """Quote a SQL identifier using backticks on MySQL and double quotes on Postgres/SQLite."""
+    if db.engine.dialect.name == 'mysql':
+        return f"`{name.replace('`', '``')}`"
+    return f'"{name.replace(chr(34), chr(34) * 2)}"'
+
+
 @admin_bp.route('/database', methods=['GET'])
 @login_required
 @admin_required
@@ -388,7 +395,7 @@ def database():
     
     table_counts = {}
     for t in table_names:
-        count = db.session.execute(text(f'SELECT COUNT(*) FROM "{t}"')).scalar()
+        count = db.session.execute(text(f'SELECT COUNT(*) FROM {_quote_ident(t)}')).scalar()
         table_counts[t] = count
         
     selected_table = request.args.get('table', 'api_key_metadata' if 'api_key_metadata' in table_names else (table_names[0] if table_names else ''))
@@ -404,7 +411,7 @@ def database():
         pk_cols = pk_info.get('constrained_columns') or []
         pk_col = pk_cols[0] if pk_cols else None
         
-        result = db.session.execute(text(f'SELECT * FROM "{selected_table}" LIMIT 500'))
+        result = db.session.execute(text(f'SELECT * FROM {_quote_ident(selected_table)} LIMIT 500'))
         columns = list(result.keys())
         rows = [list(r) for r in result.fetchall()]
         if pk_col and pk_col in columns:
@@ -456,11 +463,11 @@ def edit_db_row():
             if request.form.get(f'null_{col}') == '1':
                 val = None
             updates[f'p_{col}'] = val
-            set_clauses.append(f'"{col}" = :p_{col}')
+            set_clauses.append(f'{_quote_ident(col)} = :p_{col}')
             
     if set_clauses:
         updates['pk_val'] = int(pk_val) if pk_val.isdigit() else pk_val
-        sql = text(f'UPDATE "{table}" SET {", ".join(set_clauses)} WHERE "{pk_col}" = :pk_val')
+        sql = text(f'UPDATE {_quote_ident(table)} SET {", ".join(set_clauses)} WHERE {_quote_ident(pk_col)} = :pk_val')
         db.session.execute(sql, updates)
         db.session.commit()
         log_audit(
@@ -503,10 +510,12 @@ def delete_db_row():
         
     typed_pk_val = int(pk_val) if pk_val.isdigit() else pk_val
     if table == 'api_key_metadata':
-        db.session.execute(text('DELETE FROM "expiry_alerts" WHERE "key_id" = :pk_val'), {'pk_val': typed_pk_val})
-        db.session.execute(text('DELETE FROM "key_rotation_logs" WHERE "key_id" = :pk_val'), {'pk_val': typed_pk_val})
+        db.session.execute(text(f'DELETE FROM {_quote_ident("expiry_alerts")} WHERE {_quote_ident("key_id")} = :pk_val'), {'pk_val': typed_pk_val})
+        db.session.execute(text(f'DELETE FROM {_quote_ident("key_rotation_logs")} WHERE {_quote_ident("key_id")} = :pk_val'), {'pk_val': typed_pk_val})
+        db.session.execute(text(f'DELETE FROM {_quote_ident("langfuse_usage_history")} WHERE {_quote_ident("key_id")} = :pk_val'), {'pk_val': typed_pk_val})
+        db.session.execute(text(f'UPDATE {_quote_ident("langfuse_alert_logs")} SET {_quote_ident("key_id")} = NULL WHERE {_quote_ident("key_id")} = :pk_val'), {'pk_val': typed_pk_val})
         
-    db.session.execute(text(f'DELETE FROM "{table}" WHERE "{pk_col}" = :pk_val'), {'pk_val': typed_pk_val})
+    db.session.execute(text(f'DELETE FROM {_quote_ident(table)} WHERE {_quote_ident(pk_col)} = :pk_val'), {'pk_val': typed_pk_val})
     db.session.commit()
     
     log_audit(
@@ -534,7 +543,7 @@ def export_table_csv():
         flash('Invalid table selected for export.', 'danger')
         return redirect(url_for('admin.database'))
         
-    result = db.session.execute(text(f'SELECT * FROM "{selected_table}"'))
+    result = db.session.execute(text(f'SELECT * FROM {_quote_ident(selected_table)}'))
     columns = list(result.keys())
     rows = result.fetchall()
     
@@ -567,7 +576,7 @@ def download_db():
         flash('Database password required.', 'danger')
         return redirect(url_for('admin.database'))
     if db.engine.dialect.name != 'sqlite':
-        flash('SQLite .db backup download is only available when using SQLite. Your database is hosted on PostgreSQL (Neon).', 'info')
+        flash(f'SQLite .db backup download is only available when using SQLite. Your database is hosted on {db.engine.dialect.name.upper()}.', 'info')
         return redirect(url_for('admin.database'))
     db_path = os.path.join(current_app.config['INSTANCE_DIR'], 'ai_key_manager.db')
     if not os.path.exists(db_path):
@@ -591,7 +600,7 @@ def restore_db():
         flash('Database password required.', 'danger')
         return redirect(url_for('admin.database'))
     if db.engine.dialect.name != 'sqlite':
-        flash('SQLite .db restore is only available when using SQLite. Your database is hosted on PostgreSQL (Neon).', 'info')
+        flash(f'SQLite .db restore is only available when using SQLite. Your database is hosted on {db.engine.dialect.name.upper()}.', 'info')
         return redirect(url_for('admin.database'))
 
     uploaded = request.files.get('db_file')

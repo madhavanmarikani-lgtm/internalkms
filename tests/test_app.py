@@ -515,3 +515,48 @@ def test_langfuse_usage_csv_and_pdf_export_with_filters(test_client, app):
     assert pdf_res.mimetype == 'application/pdf'
     assert pdf_res.data.startswith(b'%PDF-1.4')
     assert b'%%EOF' in pdf_res.data
+
+
+def test_bugfix_regressions_window_days_key_delete_and_open_redirect(test_client, app):
+    from datetime import date
+    from unittest.mock import patch
+    from app.models import LangfuseUsageHistory
+    from app.services.langfuse_metrics_service import WINDOW_DAYS, fetch_langfuse_spend
+
+    assert WINDOW_DAYS['7d'] == 7
+    assert WINDOW_DAYS['30d'] == 30
+
+    # Ensure 7d window fetch does not raise NameError
+    with patch('urllib.request.urlopen') as mock_open:
+        mock_open.return_value.__enter__.return_value.read.return_value = b'{"data": []}'
+        ok, res = fetch_langfuse_spend('pk-lf-x', 'sk-lf-x', window='7d')
+        assert ok is True
+        assert res['window'] == '7d'
+
+    # Ensure login ignores protocol-relative open redirect //evil.com
+    res_login = test_client.post(
+        '/login?next=//evil.com',
+        data={'username': 'test_admin', 'password': 'AdminPass123'},
+        follow_redirects=False,
+    )
+    assert res_login.status_code == 302
+    assert 'evil.com' not in res_login.headers.get('Location', '')
+
+    # Ensure deleting an API key with LangfuseUsageHistory succeeds cleanly
+    with app.app_context():
+        k = APIKeyMetadata(name='TempDeleteKey', provider='OpenAI', environment='UAT', owner_name='Tester')
+        db.session.add(k)
+        db.session.flush()
+        db.session.add(LangfuseUsageHistory(
+            key_id=k.id,
+            usage_date=date(2026, 12, 28),
+            window='1d',
+            spend=0.12,
+            severity='OK',
+        ))
+        db.session.commit()
+        del_id = k.id
+
+    del_res = test_client.post(f'/api-keys/{del_id}/delete', follow_redirects=True)
+    assert del_res.status_code == 200
+    assert b'deleted' in del_res.data

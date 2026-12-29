@@ -28,6 +28,12 @@ WINDOW_LABELS = {
     '30d': 'Monthly (30d)',
 }
 
+WINDOW_DAYS = {
+    '1d': 1,
+    '7d': 7,
+    '30d': 30,
+}
+
 
 PROVIDER_MODEL_PREFIXES = {
     'openai': ('gpt-', 'o1', 'o3', 'o4', 'text-embedding-', 'omni-moderation', 'whisper', 'tts-', 'dall-e'),

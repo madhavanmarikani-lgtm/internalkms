@@ -79,16 +79,6 @@ class Application(db.Model):
         from app.services.crypto_service import decrypt_value
         return decrypt_value(self.langfuse_secret_key)
 
-    @property
-    def decrypted_langfuse_public_key(self):
-        from app.services.crypto_service import decrypt_value
-        return decrypt_value(self.langfuse_public_key)
-
-    @property
-    def decrypted_langfuse_secret_key(self):
-        from app.services.crypto_service import decrypt_value
-        return decrypt_value(self.langfuse_secret_key)
-
     def __repr__(self):
         return f'<Application {self.name}>'
 
@@ -151,16 +141,6 @@ class APIKeyMetadata(db.Model):
     def decrypted_langfuse_secret(self):
         from app.services.crypto_service import decrypt_value
         return decrypt_value(self.langfuse_webhook_secret)
-
-    @property
-    def decrypted_langfuse_public_key(self):
-        from app.services.crypto_service import decrypt_value
-        return decrypt_value(self.langfuse_public_key)
-
-    @property
-    def decrypted_langfuse_secret_key(self):
-        from app.services.crypto_service import decrypt_value
-        return decrypt_value(self.langfuse_secret_key)
 
     @property
     def decrypted_langfuse_public_key(self):
