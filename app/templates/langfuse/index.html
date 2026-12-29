@@ -243,13 +243,21 @@
             {% endif %}
           </div>
           {% if item.next_sync_at %}
-          <div class="d-flex align-items-center gap-2 pt-1 next-sync-widget"
-               data-next-sync-iso="{{ item.next_sync_at.isoformat() }}"
-               data-interval-sec="{{ sync_interval_hours * 3600 }}">
-            <div class="progress flex-grow-1 bg-light" style="height: 4px;">
-              <div class="progress-bar bg-primary next-sync-bar" style="width: 0%; transition: width 0.6s ease, background-color 0.4s ease;"></div>
-            </div>
-            <span class="badge bg-primary-subtle text-primary border font-monospace next-sync-timer text-nowrap" style="font-size: 0.64rem;">--</span>
+          <div class="d-flex justify-content-between align-items-center gap-2 border-top pt-1 next-sync-widget"
+               data-next-sync-iso="{{ item.next_sync_at.isoformat() }}">
+            <span class="text-muted d-inline-flex align-items-center gap-1 text-nowrap">
+              <svg class="hourglass-svg text-primary" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <g class="hourglass-frame">
+                  <path d="M6 2h12M6 22h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                  <path d="M7 2v4.5c0 2.2 2.2 4 5 5.5-2.8 1.5-5 3.3-5 5.5V22h10v-4.5c0-2.2-2.2-4-5-5.5 2.8-1.5 5-3.3 5-5.5V2H7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                  <polygon class="sand-top" points="8.8,5 15.2,5 12,10.5" fill="currentColor" opacity="0.85"/>
+                  <line class="sand-stream" x1="12" y1="11.5" x2="12" y2="19.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                  <polygon class="sand-bottom" points="8.5,20.5 15.5,20.5 12,16.5" fill="currentColor" opacity="0.85"/>
+                </g>
+              </svg>
+              <span>Time Left</span>
+            </span>
+            <span class="badge bg-primary-subtle text-primary border font-monospace next-sync-timer text-nowrap" style="font-size: 0.66rem;">--</span>
           </div>
           {% endif %}
         </div>
@@ -492,6 +500,41 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<style>
+  .hourglass-svg .hourglass-frame {
+    transform-origin: 12px 12px;
+    animation: hourglassFlip 4s ease-in-out infinite;
+  }
+  .hourglass-svg .sand-top {
+    transform-origin: 12px 10.5px;
+    animation: sandDrain 4s linear infinite;
+  }
+  .hourglass-svg .sand-bottom {
+    transform-origin: 12px 20.5px;
+    animation: sandFill 4s linear infinite;
+  }
+  .hourglass-svg .sand-stream {
+    animation: sandStream 4s linear infinite;
+  }
+  @keyframes hourglassFlip {
+    0%, 78% { transform: rotate(0deg); }
+    92%, 100% { transform: rotate(180deg); }
+  }
+  @keyframes sandDrain {
+    0% { transform: scaleY(1); opacity: 0.9; }
+    75% { transform: scaleY(0.15); opacity: 0.4; }
+    80%, 100% { transform: scaleY(0.15); opacity: 0; }
+  }
+  @keyframes sandFill {
+    0% { transform: scaleY(0.15); opacity: 0.35; }
+    75% { transform: scaleY(1); opacity: 0.9; }
+    80%, 100% { transform: scaleY(1); opacity: 0; }
+  }
+  @keyframes sandStream {
+    0%, 75% { opacity: 0.85; }
+    78%, 100% { opacity: 0; }
+  }
+</style>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const widgets = document.querySelectorAll('.next-sync-widget[data-next-sync-iso]');
@@ -502,20 +545,20 @@ document.addEventListener('DOMContentLoaded', () => {
     'bg-warning-subtle', 'text-warning',
     'bg-success-subtle', 'text-success',
   ];
-  const barToneClasses = ['bg-primary', 'bg-warning', 'bg-success'];
+  const iconToneClasses = ['text-primary', 'text-warning', 'text-success'];
 
-  function applyTone(badge, bar, tone) {
+  function applyTone(badge, icon, tone) {
     badge.classList.remove(...badgeToneClasses);
-    bar.classList.remove(...barToneClasses);
+    if (icon) icon.classList.remove(...iconToneClasses);
     if (tone === 'success') {
       badge.classList.add('bg-success-subtle', 'text-success');
-      bar.classList.add('bg-success');
+      if (icon) icon.classList.add('text-success');
     } else if (tone === 'warning') {
       badge.classList.add('bg-warning-subtle', 'text-warning');
-      bar.classList.add('bg-warning');
+      if (icon) icon.classList.add('text-warning');
     } else {
       badge.classList.add('bg-primary-subtle', 'text-primary');
-      bar.classList.add('bg-primary');
+      if (icon) icon.classList.add('text-primary');
     }
   }
 
@@ -523,11 +566,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const nowMs = Date.now();
     widgets.forEach((widget) => {
       const badge = widget.querySelector('.next-sync-timer');
-      const bar = widget.querySelector('.next-sync-bar');
-      if (!badge || !bar) return;
+      const icon = widget.querySelector('.hourglass-svg');
+      if (!badge) return;
 
       const targetMs = Date.parse(widget.getAttribute('data-next-sync-iso'));
-      const intervalSec = Math.max(60, Number(widget.getAttribute('data-interval-sec')) || 14400);
       if (Number.isNaN(targetMs)) {
         badge.textContent = '--';
         return;
@@ -536,28 +578,23 @@ document.addEventListener('DOMContentLoaded', () => {
       const diffSec = Math.floor((targetMs - nowMs) / 1000);
       if (diffSec <= 0) {
         badge.textContent = 'Syncing soon';
-        bar.style.width = '100%';
-        applyTone(badge, bar, 'success');
+        applyTone(badge, icon, 'success');
         return;
       }
 
-      const elapsed = Math.max(0, intervalSec - diffSec);
-      const pct = Math.min(100, Math.max(4, Math.round((elapsed / intervalSec) * 100)));
-      bar.style.width = `${pct}%`;
-
       if (diffSec <= 300) {
-        applyTone(badge, bar, 'success');
+        applyTone(badge, icon, 'success');
       } else if (diffSec <= 1800) {
-        applyTone(badge, bar, 'warning');
+        applyTone(badge, icon, 'warning');
       } else {
-        applyTone(badge, bar, 'primary');
+        applyTone(badge, icon, 'primary');
       }
 
       const hrs = Math.floor(diffSec / 3600);
       const mins = Math.floor((diffSec % 3600) / 60);
       const secs = diffSec % 60;
       const pad = (n) => String(n).padStart(2, '0');
-      badge.textContent = hrs > 0 ? `${hrs}h ${pad(mins)}m ${pad(secs)}s left` : `${pad(mins)}m ${pad(secs)}s left`;
+      badge.textContent = hrs > 0 ? `${hrs}h ${pad(mins)}m ${pad(secs)}s` : `${pad(mins)}m ${pad(secs)}s`;
     });
   }
 
