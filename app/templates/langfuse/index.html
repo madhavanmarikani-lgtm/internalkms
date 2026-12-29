@@ -257,7 +257,7 @@
               </svg>
               <span>Time Left</span>
             </span>
-            <span class="badge bg-primary-subtle text-primary border font-monospace next-sync-timer text-nowrap" style="font-size: 0.66rem;">--</span>
+            <span class="badge bg-primary-subtle text-dark border font-monospace next-sync-timer text-nowrap" style="font-size: 0.66rem;">--</span>
           </div>
           {% endif %}
         </div>
@@ -541,9 +541,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!widgets.length) return;
 
   const badgeToneClasses = [
-    'bg-primary-subtle', 'text-primary',
-    'bg-warning-subtle', 'text-warning',
-    'bg-success-subtle', 'text-success',
+    'bg-primary-subtle',
+    'bg-warning-subtle',
+    'bg-success-subtle',
   ];
   const iconToneClasses = ['text-primary', 'text-warning', 'text-success'];
 
@@ -551,13 +551,13 @@ document.addEventListener('DOMContentLoaded', () => {
     badge.classList.remove(...badgeToneClasses);
     if (icon) icon.classList.remove(...iconToneClasses);
     if (tone === 'success') {
-      badge.classList.add('bg-success-subtle', 'text-success');
+      badge.classList.add('bg-success-subtle');
       if (icon) icon.classList.add('text-success');
     } else if (tone === 'warning') {
-      badge.classList.add('bg-warning-subtle', 'text-warning');
+      badge.classList.add('bg-warning-subtle');
       if (icon) icon.classList.add('text-warning');
     } else {
-      badge.classList.add('bg-primary-subtle', 'text-primary');
+      badge.classList.add('bg-primary-subtle');
       if (icon) icon.classList.add('text-primary');
     }
   }
