@@ -175,21 +175,28 @@
                 <span class="badge-provider badge-{{ k.provider.lower().replace(' ', '-') }}" style="font-size: 0.66rem;">{{ k.provider }}</span>
               </div>
             </div>
-            <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+              {% if item.next_sync_at %}
+              <div class="position-relative d-inline-flex align-items-center justify-content-center next-sync-widget"
+                   style="width: 34px; height: 34px;"
+                   data-next-sync-iso="{{ item.next_sync_at.isoformat() }}"
+                   data-interval-sec="{{ sync_interval_hours * 3600 }}"
+                   title="Next sync countdown">
+                <svg class="ring-gauge-svg text-primary" width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+                  <circle cx="18" cy="18" r="14" fill="none" stroke="#E2E8F0" stroke-width="3"></circle>
+                  <circle class="ring-gauge-arc" cx="18" cy="18" r="14" fill="none" stroke="currentColor" stroke-width="3"
+                          stroke-linecap="round" stroke-dasharray="87.96" stroke-dashoffset="0"
+                          transform="rotate(-90 18 18)" style="transition: stroke-dashoffset 0.6s ease, color 0.4s ease;"></circle>
+                </svg>
+                <span class="position-absolute fw-bold font-monospace text-dark next-sync-timer" style="font-size: 0.56rem; line-height: 1;">--</span>
+              </div>
+              {% endif %}
               {% if item.unack_count > 0 %}
                 <span class="badge bg-danger">{{ item.unack_count }} Open</span>
               {% elif item.has_api_creds or item.has_any_secret %}
                 <span class="badge badge-soft-success">Active</span>
               {% else %}
                 <span class="badge badge-soft-slate">Setup Needed</span>
-              {% endif %}
-              {% if item.next_sync_at %}
-              <span class="badge bg-primary-subtle text-dark border d-inline-flex align-items-center gap-1 font-monospace next-sync-widget"
-                    data-next-sync-iso="{{ item.next_sync_at.isoformat() }}"
-                    style="font-size: 0.64rem;" title="Time until next automatic sync">
-                <span class="live-sync-dot bg-primary"></span>
-                <span class="next-sync-timer">--</span>
-              </span>
               {% endif %}
             </div>
           </div>
@@ -492,50 +499,32 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<style>
-  .live-sync-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    display: inline-block;
-    animation: liveSyncPulse 1.8s ease-in-out infinite;
-  }
-  @keyframes liveSyncPulse {
-    0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(1.35); opacity: 0.55; }
-  }
-</style>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const widgets = document.querySelectorAll('.next-sync-widget[data-next-sync-iso]');
   if (!widgets.length) return;
 
-  const chipBgClasses = ['bg-primary-subtle', 'bg-warning-subtle', 'bg-success-subtle'];
-  const dotBgClasses = ['bg-primary', 'bg-warning', 'bg-success'];
+  const CIRCUMFERENCE = 87.96;
+  const toneClasses = ['text-primary', 'text-warning', 'text-success'];
 
-  function applyTone(chip, dot, tone) {
-    chip.classList.remove(...chipBgClasses);
-    if (dot) dot.classList.remove(...dotBgClasses);
-    if (tone === 'success') {
-      chip.classList.add('bg-success-subtle');
-      if (dot) dot.classList.add('bg-success');
-    } else if (tone === 'warning') {
-      chip.classList.add('bg-warning-subtle');
-      if (dot) dot.classList.add('bg-warning');
-    } else {
-      chip.classList.add('bg-primary-subtle');
-      if (dot) dot.classList.add('bg-primary');
-    }
+  function applyTone(svg, tone) {
+    if (!svg) return;
+    svg.classList.remove(...toneClasses);
+    if (tone === 'success') svg.classList.add('text-success');
+    else if (tone === 'warning') svg.classList.add('text-warning');
+    else svg.classList.add('text-primary');
   }
 
   function updateTimers() {
     const nowMs = Date.now();
-    widgets.forEach((chip) => {
-      const label = chip.querySelector('.next-sync-timer');
-      const dot = chip.querySelector('.live-sync-dot');
-      if (!label) return;
+    widgets.forEach((widget) => {
+      const label = widget.querySelector('.next-sync-timer');
+      const svg = widget.querySelector('.ring-gauge-svg');
+      const arc = widget.querySelector('.ring-gauge-arc');
+      if (!label || !arc) return;
 
-      const targetMs = Date.parse(chip.getAttribute('data-next-sync-iso'));
+      const targetMs = Date.parse(widget.getAttribute('data-next-sync-iso'));
+      const intervalSec = Math.max(60, Number(widget.getAttribute('data-interval-sec')) || 14400);
       if (Number.isNaN(targetMs)) {
         label.textContent = '--';
         return;
@@ -543,24 +532,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const diffSec = Math.floor((targetMs - nowMs) / 1000);
       if (diffSec <= 0) {
-        label.textContent = 'Syncing soon';
-        applyTone(chip, dot, 'success');
+        label.textContent = 'Now';
+        arc.setAttribute('stroke-dashoffset', '0');
+        widget.setAttribute('title', 'Syncing soon');
+        applyTone(svg, 'success');
         return;
       }
 
-      if (diffSec <= 300) {
-        applyTone(chip, dot, 'success');
-      } else if (diffSec <= 1800) {
-        applyTone(chip, dot, 'warning');
-      } else {
-        applyTone(chip, dot, 'primary');
-      }
+      const elapsedRatio = Math.min(1, Math.max(0.05, (intervalSec - diffSec) / intervalSec));
+      const offset = (CIRCUMFERENCE * (1 - elapsedRatio)).toFixed(2);
+      arc.setAttribute('stroke-dashoffset', offset);
+
+      if (diffSec <= 300) applyTone(svg, 'success');
+      else if (diffSec <= 1800) applyTone(svg, 'warning');
+      else applyTone(svg, 'primary');
 
       const hrs = Math.floor(diffSec / 3600);
       const mins = Math.floor((diffSec % 3600) / 60);
       const secs = diffSec % 60;
       const pad = (n) => String(n).padStart(2, '0');
-      label.textContent = hrs > 0 ? `${hrs}h ${pad(mins)}m ${pad(secs)}s` : `${pad(mins)}m ${pad(secs)}s`;
+      widget.setAttribute('title', `Next sync in ${hrs}h ${pad(mins)}m ${pad(secs)}s`);
+
+      if (hrs > 0) {
+        label.textContent = `${hrs}h`;
+      } else if (mins > 0) {
+        label.textContent = `${mins}m`;
+      } else {
+        label.textContent = `${secs}s`;
+      }
     });
   }
 
