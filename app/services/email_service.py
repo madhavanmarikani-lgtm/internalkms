@@ -101,11 +101,16 @@ def send_smtp_email(subject, html_body, text_body=None, recipients=None, key_id=
                 msg.attach(MIMEText(text_body, 'plain', 'utf-8'))
             msg.attach(MIMEText(html_body, 'html', 'utf-8'))
 
-            with smtplib.SMTP(host, port, timeout=15) as server:
-                if use_tls:
-                    server.starttls()
-                server.login(user, password)
-                server.sendmail(from_email, to_list, msg.as_string())
+            if port == 465:
+                with smtplib.SMTP_SSL(host, port, timeout=15) as server:
+                    server.login(user, password)
+                    server.sendmail(from_email, to_list, msg.as_string())
+            else:
+                with smtplib.SMTP(host, port, timeout=15) as server:
+                    if use_tls:
+                        server.starttls()
+                    server.login(user, password)
+                    server.sendmail(from_email, to_list, msg.as_string())
 
         db.session.add(EmailLog(
             key_id=key_id,
