@@ -688,7 +688,7 @@ def test_provider_credit_runway_and_alerts(test_client, app):
             'action': 'save',
         }, follow_redirects=True)
         assert resp.status_code == 200
-        assert b'Saved credit balance' in resp.data
+        assert b'Saved balance' in resp.data
 
         pc = ProviderCredit.query.filter_by(provider_name='OpenAI').first()
         assert pc is not None
@@ -709,10 +709,9 @@ def test_provider_credit_runway_and_alerts(test_client, app):
     assert dash.status_code == 200
     assert b'~5d left' in dash.data
 
-    # Also verify explicit current_balance_usd overrides starting balance for Fal AI style sync
+    # Also verify explicit current_balance_usd and Quick Top-Up (+$10)
     resp2 = test_client.post('/langfuse/provider-credit', data={
         'provider_name': 'OpenAI',
-        'credit_amount_usd': '25.00',
         'current_balance_usd': '18.72',
         'as_of_date': today.isoformat(),
         'low_balance_threshold_usd': '5.00',
@@ -724,8 +723,20 @@ def test_provider_credit_runway_and_alerts(test_client, app):
     with app.app_context():
         pc2 = ProviderCredit.query.filter_by(provider_name='OpenAI').first()
         info2 = calculate_provider_runway(pc2, today=today)
-        # Today has $2 spend deducted from $18.72 -> $16.72 remaining / $25.00 total
+        # Today has $2 spend deducted from $18.72 -> $16.72 remaining
         assert abs(info2['remaining_usd'] - 16.72) < 1e-6
+
+    resp3 = test_client.post('/langfuse/provider-credit', data={
+        'provider_name': 'OpenAI',
+        'topup_amount_usd': '10.00',
+        'action': 'topup',
+    }, follow_redirects=True)
+    assert resp3.status_code == 200
+    assert b'Added +$10.00' in resp3.data
+    with app.app_context():
+        pc3 = ProviderCredit.query.filter_by(provider_name='OpenAI').first()
+        info3 = calculate_provider_runway(pc3, today=today)
+        assert abs(info3['remaining_usd'] - 26.72) < 1e-6
 
     del_resp = test_client.post('/langfuse/provider-credit', data={
         'provider_name': 'OpenAI',

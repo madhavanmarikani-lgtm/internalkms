@@ -203,11 +203,11 @@
           <th>Active Keys</th>
           <th>Synced Keys</th>
           <th style="min-width: 140px;">Share</th>
-          <th>Remaining Credit</th>
+          <th>Remaining Balance</th>
           <th>Est. Runway</th>
           <th class="text-end">Total Spend</th>
           {% if current_user.is_admin %}
-          <th class="text-end">Credit</th>
+          <th class="text-end">Balance</th>
           {% endif %}
         </tr>
       </thead>
@@ -230,17 +230,9 @@
           </td>
           <td>
             {% if pc %}
-              <div class="d-flex flex-column gap-1">
-                <div class="d-flex align-items-center gap-2">
-                  <span class="fw-semibold font-monospace {% if pc.status in ('Exhausted', 'Critical') %}text-danger{% elif pc.status == 'Low' %}text-warning-emphasis{% else %}text-success{% endif %}">
-                    {{ pc.remaining_usd | usd }}
-                  </span>
-                  <span class="text-muted font-monospace" style="font-size: 0.75rem;">/ {{ pc.credit_amount_usd | usd }}</span>
-                </div>
-                <div class="progress" style="height: 5px; max-width: 130px;">
-                  <div class="progress-bar {% if pc.status in ('Exhausted', 'Critical') %}bg-danger{% elif pc.status == 'Low' %}bg-warning{% else %}bg-success{% endif %}" style="width: {{ pc.remaining_pct }}%;"></div>
-                </div>
-              </div>
+              <span class="fw-semibold font-monospace {% if pc.status in ('Exhausted', 'Critical') %}text-danger{% elif pc.status == 'Low' %}text-warning-emphasis{% else %}text-success{% endif %}">
+                {{ pc.remaining_usd | usd }}
+              </span>
             {% else %}
               <span class="text-muted">Not tracked</span>
             {% endif %}
@@ -270,9 +262,8 @@
               data-bs-toggle="modal"
               data-bs-target="#providerCreditModal"
               data-provider="{{ ps.provider }}"
-              data-credit="{{ pc.credit_amount_usd if pc else '' }}"
-              data-current-bal="{{ pc.current_balance_usd if pc else '' }}"
-              data-as-of="{{ pc.as_of_date.isoformat() if pc else today_iso }}"
+              data-current-bal="{{ pc.remaining_usd if pc else '' }}"
+              data-as-of="{{ today_iso }}"
               data-low-bal="{{ pc.low_balance_threshold_usd if pc else 5.0 }}"
               data-low-days="{{ pc.low_days_threshold if pc else 7 }}"
               data-notes="{{ pc.notes if pc else '' }}"
@@ -696,17 +687,21 @@ document.addEventListener('DOMContentLoaded', () => {
       const btn = event.relatedTarget;
       if (!btn) return;
       const prov = btn.getAttribute('data-provider') || '';
+      const isTracked = btn.getAttribute('data-tracked') === '1';
       document.getElementById('pcProviderName').value = prov;
       document.getElementById('pcProviderLabel').textContent = prov;
-      document.getElementById('pcCreditAmount').value = btn.getAttribute('data-credit') || '';
       document.getElementById('pcCurrentBalance').value = btn.getAttribute('data-current-bal') || '';
       document.getElementById('pcAsOfDate').value = btn.getAttribute('data-as-of') || '';
       document.getElementById('pcLowBal').value = btn.getAttribute('data-low-bal') || '5.0';
       document.getElementById('pcLowDays').value = btn.getAttribute('data-low-days') || '7';
       document.getElementById('pcNotes').value = btn.getAttribute('data-notes') || '';
+      const topupInput = document.getElementById('pcTopupAmount');
+      if (topupInput) topupInput.value = '';
+      const topupSection = document.getElementById('pcTopupSection');
+      if (topupSection) topupSection.classList.toggle('d-none', !isTracked);
       const deleteBtn = document.getElementById('pcDeleteBtn');
       if (deleteBtn) {
-        deleteBtn.classList.toggle('d-none', btn.getAttribute('data-tracked') !== '1');
+        deleteBtn.classList.toggle('d-none', !isTracked);
       }
     });
   }
@@ -723,27 +718,30 @@ document.addEventListener('DOMContentLoaded', () => {
         <input type="hidden" name="provider_name" id="pcProviderName" value="">
         <div class="modal-header">
           <h5 class="modal-title fw-bold" id="providerCreditModalLabel">
-            Set Credit Balance — <span id="pcProviderLabel" class="text-primary"></span>
+            Manage Balance — <span id="pcProviderLabel" class="text-primary"></span>
           </h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
+          <div id="pcTopupSection" class="p-3 mb-3 rounded border bg-light d-none">
+            <label for="pcTopupAmount" class="form-label small fw-bold text-success mb-1">Add Top-Up / Recharge ($)</label>
+            <div class="input-group input-group-sm">
+              <span class="input-group-text">+$</span>
+              <input type="number" step="0.01" min="0.01" class="form-control" id="pcTopupAmount" name="topup_amount_usd" placeholder="e.g. 10.00">
+              <button type="submit" name="action" value="topup" class="btn btn-success fw-semibold" formnovalidate>Add Top-Up</button>
+            </div>
+            <div class="form-text">Adds directly to your current remaining balance starting today.</div>
+          </div>
+
           <div class="row g-2 mb-3">
             <div class="col-6">
-              <label for="pcCreditAmount" class="form-label small fw-semibold">Total Prepaid Credits ($)</label>
-              <input type="number" step="0.01" min="0" class="form-control" id="pcCreditAmount" name="credit_amount_usd" placeholder="e.g. 25.00" required>
-              <div class="form-text">Total loaded amount.</div>
+              <label for="pcCurrentBalance" class="form-label small fw-semibold">Current Balance ($)</label>
+              <input type="number" step="0.01" min="0" class="form-control" id="pcCurrentBalance" name="current_balance_usd" placeholder="e.g. 18.72" required>
             </div>
             <div class="col-6">
-              <label for="pcCurrentBalance" class="form-label small fw-semibold">Current Balance ($)</label>
-              <input type="number" step="0.01" min="0" class="form-control" id="pcCurrentBalance" name="current_balance_usd" placeholder="e.g. 18.72">
-              <div class="form-text">Actual balance right now.</div>
+              <label for="pcAsOfDate" class="form-label small fw-semibold">As-of Date</label>
+              <input type="date" class="form-control" id="pcAsOfDate" name="as_of_date" required>
             </div>
-          </div>
-          <div class="mb-3">
-            <label for="pcAsOfDate" class="form-label small fw-semibold">Balance As-of Date (Spend Deducted From)</label>
-            <input type="date" class="form-control" id="pcAsOfDate" name="as_of_date" required>
-            <div class="form-text">New Langfuse spend from this date onwards is deducted from Current Balance.</div>
           </div>
           <div class="row g-2 mb-3">
             <div class="col-6">

@@ -11,7 +11,7 @@ from app.services.audit_service import log_audit
 from app.services.crypto_service import encrypt_value
 from app.services.langfuse_metrics_service import WINDOW_LABELS, format_usd, sync_all_langfuse_keys, sync_key_usage
 from app.services.pdf_service import build_usage_report_pdf
-from app.services.provider_credit_service import get_all_provider_runways
+from app.services.provider_credit_service import calculate_provider_runway, get_all_provider_runways
 from app.services.scheduler_service import get_next_langfuse_sync_time
 
 langfuse_bp = Blueprint('langfuse', __name__, url_prefix='/langfuse')
@@ -604,26 +604,72 @@ def save_provider_credit():
             flash(f'Removed credit tracking for {provider_name}.', 'info')
         return redirect(url_for('langfuse.dashboard'))
 
+    today_ist = datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).date()
+
+    if action == 'topup':
+        try:
+            topup_amount = float(request.form.get('topup_amount_usd') or 0.0)
+        except (TypeError, ValueError):
+            flash('Please enter a valid top-up amount.', 'danger')
+            return redirect(url_for('langfuse.dashboard'))
+
+        if topup_amount <= 0:
+            flash('Top-up amount must be greater than 0.', 'danger')
+            return redirect(url_for('langfuse.dashboard'))
+
+        if existing:
+            prev_base = float(
+                existing.current_balance_usd
+                if existing.current_balance_usd is not None
+                else (existing.credit_amount_usd or 0.0)
+            )
+            new_base = round(prev_base + topup_amount, 6)
+            existing.credit_amount_usd = new_base
+            existing.current_balance_usd = new_base
+            existing.last_alert_sent_at = None
+            existing.updated_by_id = current_user.id
+            new_remaining = calculate_provider_runway(existing, today=today_ist)['remaining_usd']
+        else:
+            existing = ProviderCredit(
+                provider_name=provider_name,
+                credit_amount_usd=topup_amount,
+                current_balance_usd=topup_amount,
+                as_of_date=today_ist,
+                updated_by_id=current_user.id,
+            )
+            db.session.add(existing)
+            new_remaining = topup_amount
+
+        db.session.flush()
+        log_audit(
+            'Provider Credit Topped Up',
+            'ProviderCredit',
+            resource_id=existing.id,
+            details=f'Added +${topup_amount:.2f} to {provider_name}; remaining=${new_remaining:.2f}',
+        )
+        db.session.commit()
+        flash(f'Added +${topup_amount:.2f} to {provider_name}. Remaining balance: ${new_remaining:.2f}.', 'success')
+        return redirect(url_for('langfuse.dashboard'))
+
     try:
-        credit_amount = float(request.form.get('credit_amount_usd') or 0.0)
-        raw_current_bal = (request.form.get('current_balance_usd') or '').strip()
-        current_balance = float(raw_current_bal) if raw_current_bal != '' else credit_amount
+        raw_current_bal = (request.form.get('current_balance_usd') or request.form.get('credit_amount_usd') or '').strip()
+        current_balance = float(raw_current_bal)
         low_balance = float(request.form.get('low_balance_threshold_usd') or 5.0)
         low_days = int(request.form.get('low_days_threshold') or 7)
         as_of_str = (request.form.get('as_of_date') or '').strip()
-        as_of_date = date.fromisoformat(as_of_str) if as_of_str else datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).date()
+        as_of_date = date.fromisoformat(as_of_str) if as_of_str else today_ist
     except (TypeError, ValueError):
         flash('Please enter valid numeric values and a valid As-of Date.', 'danger')
         return redirect(url_for('langfuse.dashboard'))
 
-    if credit_amount < 0 or current_balance < 0 or low_balance < 0 or low_days < 0:
-        flash('Credit balance and alert thresholds cannot be negative.', 'danger')
+    if current_balance < 0 or low_balance < 0 or low_days < 0:
+        flash('Balance and alert thresholds cannot be negative.', 'danger')
         return redirect(url_for('langfuse.dashboard'))
 
     notes = (request.form.get('notes') or '').strip()[:255]
 
     if existing:
-        existing.credit_amount_usd = credit_amount
+        existing.credit_amount_usd = current_balance
         existing.current_balance_usd = current_balance
         existing.as_of_date = as_of_date
         existing.low_balance_threshold_usd = low_balance
@@ -634,7 +680,7 @@ def save_provider_credit():
     else:
         existing = ProviderCredit(
             provider_name=provider_name,
-            credit_amount_usd=credit_amount,
+            credit_amount_usd=current_balance,
             current_balance_usd=current_balance,
             as_of_date=as_of_date,
             low_balance_threshold_usd=low_balance,
@@ -649,10 +695,10 @@ def save_provider_credit():
         'Provider Credit Updated',
         'ProviderCredit',
         resource_id=existing.id,
-        details=f'Set {provider_name} prepaid=${credit_amount:.2f}, current=${current_balance:.2f} as of {as_of_date}',
+        details=f'Set {provider_name} balance=${current_balance:.2f} as of {as_of_date}',
     )
     db.session.commit()
-    flash(f'Saved credit balance (${current_balance:.2f} / ${credit_amount:.2f}) for {provider_name}.', 'success')
+    flash(f'Saved balance (${current_balance:.2f}) for {provider_name}.', 'success')
     return redirect(url_for('langfuse.dashboard'))
 
 
