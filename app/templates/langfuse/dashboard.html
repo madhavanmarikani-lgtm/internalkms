@@ -406,7 +406,7 @@
     <div class="col-sm-6 col-lg-3">
       <div class="border rounded-3 p-3 bg-light-subtle h-100">
         <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem;">Remaining Credits</div>
-        <div class="fs-5 fw-bold font-monospace text-success mt-1">{{ elevenlabs_info.remaining_characters | compact_num }}</div>
+        <div class="fs-5 fw-bold font-monospace text-success mt-1">{{ '{:,}'.format(elevenlabs_info.remaining_characters) }}</div>
         <div class="text-muted small font-monospace">{{ elevenlabs_info.remaining_pct }}% left</div>
       </div>
     </div>
@@ -414,7 +414,7 @@
       <div class="border rounded-3 p-3 bg-light-subtle h-100">
         <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem;">Used / Plan Limit</div>
         <div class="fs-5 fw-bold font-monospace text-dark mt-1">
-          {{ elevenlabs_info.character_count | compact_num }} / {{ elevenlabs_info.character_limit | compact_num }}
+          {{ '{:,}'.format(elevenlabs_info.character_count) }} / {{ '{:,}'.format(elevenlabs_info.character_limit) }}
         </div>
         <div class="progress mt-2" style="height: 6px;">
           <div class="progress-bar {% if elevenlabs_info.health_status in ('Exhausted', 'Critical') %}bg-danger{% elif elevenlabs_info.health_status == 'Low' %}bg-warning{% else %}bg-primary{% endif %}" style="width: {{ elevenlabs_info.used_pct }}%;"></div>

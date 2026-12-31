@@ -798,7 +798,7 @@ def test_elevenlabs_subscription_sync_and_dashboard(test_client, app):
         assert b'Synced ElevenLabs subscription' in resp.data
         assert b'ElevenLabs Subscription' in resp.data
         assert b'Creator' in resp.data
-        assert b'75.0K' in resp.data
+        assert b'75,000' in resp.data
 
     with app.app_context():
         snap = get_elevenlabs_snapshot(auto_fetch_if_missing=False)
