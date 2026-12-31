@@ -606,6 +606,8 @@ def save_provider_credit():
 
     try:
         credit_amount = float(request.form.get('credit_amount_usd') or 0.0)
+        raw_current_bal = (request.form.get('current_balance_usd') or '').strip()
+        current_balance = float(raw_current_bal) if raw_current_bal != '' else credit_amount
         low_balance = float(request.form.get('low_balance_threshold_usd') or 5.0)
         low_days = int(request.form.get('low_days_threshold') or 7)
         as_of_str = (request.form.get('as_of_date') or '').strip()
@@ -614,7 +616,7 @@ def save_provider_credit():
         flash('Please enter valid numeric values and a valid As-of Date.', 'danger')
         return redirect(url_for('langfuse.dashboard'))
 
-    if credit_amount < 0 or low_balance < 0 or low_days < 0:
+    if credit_amount < 0 or current_balance < 0 or low_balance < 0 or low_days < 0:
         flash('Credit balance and alert thresholds cannot be negative.', 'danger')
         return redirect(url_for('langfuse.dashboard'))
 
@@ -622,6 +624,7 @@ def save_provider_credit():
 
     if existing:
         existing.credit_amount_usd = credit_amount
+        existing.current_balance_usd = current_balance
         existing.as_of_date = as_of_date
         existing.low_balance_threshold_usd = low_balance
         existing.low_days_threshold = low_days
@@ -632,6 +635,7 @@ def save_provider_credit():
         existing = ProviderCredit(
             provider_name=provider_name,
             credit_amount_usd=credit_amount,
+            current_balance_usd=current_balance,
             as_of_date=as_of_date,
             low_balance_threshold_usd=low_balance,
             low_days_threshold=low_days,
@@ -645,10 +649,10 @@ def save_provider_credit():
         'Provider Credit Updated',
         'ProviderCredit',
         resource_id=existing.id,
-        details=f'Set {provider_name} credit=${credit_amount:.2f} as of {as_of_date} (warn <= ${low_balance:.2f} or <= {low_days}d)',
+        details=f'Set {provider_name} prepaid=${credit_amount:.2f}, current=${current_balance:.2f} as of {as_of_date}',
     )
     db.session.commit()
-    flash(f'Saved credit balance (${credit_amount:.2f}) for {provider_name}.', 'success')
+    flash(f'Saved credit balance (${current_balance:.2f} / ${credit_amount:.2f}) for {provider_name}.', 'success')
     return redirect(url_for('langfuse.dashboard'))
 
 

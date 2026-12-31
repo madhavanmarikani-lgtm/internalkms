@@ -406,6 +406,7 @@ class ProviderCredit(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     provider_name = db.Column(db.String(60), unique=True, nullable=False, index=True)
     credit_amount_usd = db.Column(db.Float, nullable=False, default=0.0)
+    current_balance_usd = db.Column(db.Float, nullable=True)
     as_of_date = db.Column(db.Date, nullable=False)
     low_balance_threshold_usd = db.Column(db.Float, nullable=False, default=5.0)
     low_days_threshold = db.Column(db.Integer, nullable=False, default=7)

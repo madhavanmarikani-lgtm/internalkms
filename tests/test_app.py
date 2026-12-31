@@ -709,6 +709,24 @@ def test_provider_credit_runway_and_alerts(test_client, app):
     assert dash.status_code == 200
     assert b'~5d left' in dash.data
 
+    # Also verify explicit current_balance_usd overrides starting balance for Fal AI style sync
+    resp2 = test_client.post('/langfuse/provider-credit', data={
+        'provider_name': 'OpenAI',
+        'credit_amount_usd': '25.00',
+        'current_balance_usd': '18.72',
+        'as_of_date': today.isoformat(),
+        'low_balance_threshold_usd': '5.00',
+        'low_days_threshold': '7',
+        'notes': 'Synced from billing UI',
+        'action': 'save',
+    }, follow_redirects=True)
+    assert resp2.status_code == 200
+    with app.app_context():
+        pc2 = ProviderCredit.query.filter_by(provider_name='OpenAI').first()
+        info2 = calculate_provider_runway(pc2, today=today)
+        # Today has $2 spend deducted from $18.72 -> $16.72 remaining / $25.00 total
+        assert abs(info2['remaining_usd'] - 16.72) < 1e-6
+
     del_resp = test_client.post('/langfuse/provider-credit', data={
         'provider_name': 'OpenAI',
         'action': 'delete',

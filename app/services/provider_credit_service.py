@@ -38,10 +38,19 @@ def calculate_provider_runway(credit_row, today=None):
     spend_since_as_of = float(spend_since_as_of or 0.0)
 
     initial_credit = float(credit_row.credit_amount_usd or 0.0)
-    raw_remaining = initial_credit - spend_since_as_of
+    base_balance = (
+        float(credit_row.current_balance_usd)
+        if credit_row.current_balance_usd is not None
+        else initial_credit
+    )
+    raw_remaining = base_balance - spend_since_as_of
     remaining_usd = max(0.0, raw_remaining)
-    used_pct = min(100.0, round((spend_since_as_of / initial_credit) * 100.0, 1)) if initial_credit > 0 else 100.0
-    remaining_pct = max(0.0, round(100.0 - used_pct, 1))
+    if initial_credit > 0:
+        remaining_pct = min(100.0, max(0.0, round((remaining_usd / initial_credit) * 100.0, 1)))
+        used_pct = round(100.0 - remaining_pct, 1)
+    else:
+        remaining_pct = 0.0
+        used_pct = 100.0
 
     # 7-day rolling burn rate (today - 6 days .. today)
     burn_start = today - timedelta(days=6)
@@ -57,7 +66,33 @@ def calculate_provider_runway(credit_row, today=None):
         .scalar()
     )
     recent_7d_spend = float(recent_7d_spend or 0.0)
+    burn_window = '7d'
     avg_daily_burn = recent_7d_spend / 7.0
+
+    # Fallback to 30-day active window average if last 7 days had $0 spend
+    if avg_daily_burn <= 0.0:
+        start_30d = today - timedelta(days=29)
+        row_30d = (
+            db.session.query(
+                func.coalesce(func.sum(LangfuseUsageHistory.spend), 0.0),
+                func.min(LangfuseUsageHistory.usage_date),
+            )
+            .join(APIKeyMetadata, LangfuseUsageHistory.key_id == APIKeyMetadata.id)
+            .filter(
+                APIKeyMetadata.status != 'Revoked',
+                APIKeyMetadata.provider == provider_name,
+                LangfuseUsageHistory.usage_date >= start_30d,
+                LangfuseUsageHistory.usage_date <= today,
+                LangfuseUsageHistory.spend > 0,
+            )
+            .first()
+        )
+        spend_30d = float((row_30d[0] if row_30d else 0.0) or 0.0)
+        first_30d_date = row_30d[1] if row_30d else None
+        if spend_30d > 0.0 and first_30d_date is not None:
+            active_span_days = max(1, (today - first_30d_date).days + 1)
+            avg_daily_burn = spend_30d / float(active_span_days)
+            burn_window = f'{active_span_days}d'
 
     if remaining_usd <= 0.0:
         runway_days = 0
@@ -82,12 +117,14 @@ def calculate_provider_runway(credit_row, today=None):
         'id': credit_row.id,
         'provider_name': provider_name,
         'credit_amount_usd': initial_credit,
+        'current_balance_usd': base_balance,
         'as_of_date': as_of_date,
         'spend_since_as_of': spend_since_as_of,
         'remaining_usd': remaining_usd,
         'remaining_pct': remaining_pct,
         'used_pct': used_pct,
         'avg_daily_burn': avg_daily_burn,
+        'burn_window': burn_window,
         'runway_days': runway_days,
         'low_balance_threshold_usd': low_bal,
         'low_days_threshold': low_days,

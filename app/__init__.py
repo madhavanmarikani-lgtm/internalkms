@@ -123,6 +123,11 @@ def ensure_schema_columns():
         if 'key_id' not in lf_cols:
             db.session.execute(text('ALTER TABLE langfuse_alert_logs ADD COLUMN key_id INTEGER'))
             db.session.commit()
+    if inspector.has_table('provider_credits'):
+        pc_cols = {c['name'] for c in inspector.get_columns('provider_credits')}
+        if 'current_balance_usd' not in pc_cols:
+            db.session.execute(text('ALTER TABLE provider_credits ADD COLUMN current_balance_usd FLOAT'))
+            db.session.commit()
     if inspector.has_table('langfuse_usage_history'):
         hist_cols = {c['name'] for c in inspector.get_columns('langfuse_usage_history')}
         for col_name, col_def in (
