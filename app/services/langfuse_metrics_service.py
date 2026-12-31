@@ -110,33 +110,81 @@ def _fetch_observations_fallback_rows(public_key: str, secret_key: str, base: st
         for obs in payload.get('data', []):
             if not isinstance(obs, dict):
                 continue
+            model_key = obs.get('providedModelName') or obs.get('model') or obs.get('name') or 'unknown'
+            entry = by_model.setdefault(model_key, {
+                'providedModelName': model_key,
+                'sum_totalCost': 0.0,
+                'count_count': 0,
+                'sum_inputTokens': 0,
+                'sum_outputTokens': 0,
+                'sum_totalTokens': 0,
+                'latency_sum': 0.0,
+                'latency_n': 0,
+            })
+            entry['count_count'] += 1
             cost = obs.get('totalCost')
-            if cost is None:
-                continue
+            if cost is not None:
+                try:
+                    entry['sum_totalCost'] += float(cost)
+                except (TypeError, ValueError):
+                    pass
+            usage_obj = obs.get('usageDetails') if isinstance(obs.get('usageDetails'), dict) else {}
+            in_tok = obs.get('inputTokens') or usage_obj.get('input') or 0
+            out_tok = obs.get('outputTokens') or usage_obj.get('output') or 0
+            tot_tok = obs.get('totalTokens') or usage_obj.get('total') or (int(in_tok or 0) + int(out_tok or 0))
             try:
-                cost_val = float(cost)
+                entry['sum_inputTokens'] += int(in_tok or 0)
+                entry['sum_outputTokens'] += int(out_tok or 0)
+                entry['sum_totalTokens'] += int(tot_tok or 0)
             except (TypeError, ValueError):
-                continue
-            model_key = obs.get('providedModelName') or obs.get('model') or obs.get('name') or ''
-            by_model[model_key] = by_model.get(model_key, 0.0) + cost_val
+                pass
+            lat = obs.get('latency')
+            if lat is not None:
+                try:
+                    entry['latency_sum'] += float(lat)
+                    entry['latency_n'] += 1
+                except (TypeError, ValueError):
+                    pass
 
         meta = payload.get('meta') if isinstance(payload, dict) else {}
         cursor = meta.get('cursor') or meta.get('nextCursor') if isinstance(meta, dict) else None
         if not cursor:
             break
 
-    rows = [{'providedModelName': m, 'sum_totalCost': c} for m, c in by_model.items()]
+    rows = []
+    for entry in by_model.values():
+        avg_lat = (entry['latency_sum'] / entry['latency_n']) if entry['latency_n'] else None
+        rows.append({
+            'providedModelName': entry['providedModelName'],
+            'sum_totalCost': entry['sum_totalCost'],
+            'count_count': entry['count_count'],
+            'sum_inputTokens': entry['sum_inputTokens'],
+            'sum_outputTokens': entry['sum_outputTokens'],
+            'sum_totalTokens': entry['sum_totalTokens'],
+            'avg_latency': avg_lat,
+        })
     return True, rows
 
 
-def _fetch_raw_metrics_rows(public_key: str, secret_key: str, host: str = 'https://cloud.langfuse.com', window: str = '1d', group_by_model: bool = True):
+def _fetch_raw_metrics_rows(
+    public_key: str,
+    secret_key: str,
+    host: str = 'https://cloud.langfuse.com',
+    window: str = '1d',
+    group_by_model: bool = True,
+    start_override: datetime = None,
+    end_override: datetime = None,
+    daily_granularity: bool = False,
+):
     """Call Langfuse Public Metrics API v2 once and return raw data rows."""
     if not public_key or not secret_key:
         return False, 'Langfuse Public Key and Secret Key are required.'
 
     base = (host or 'https://cloud.langfuse.com').strip().rstrip('/')
-    now = datetime.now(timezone.utc)
-    if window == '1d':
+    now = end_override or datetime.now(timezone.utc)
+    if start_override is not None:
+        start = start_override
+    elif window == '1d':
         # Reset daily spend at midnight IST so Daily (1d) reflects today's usage cleanly
         ist_now = now.astimezone(ZoneInfo('Asia/Kolkata'))
         start = ist_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
@@ -144,35 +192,63 @@ def _fetch_raw_metrics_rows(public_key: str, secret_key: str, host: str = 'https
         days = WINDOW_DAYS.get(window, 1)
         start = now - timedelta(days=days)
 
-    query_obj = {
-        'view': 'observations',
-        'metrics': [{'measure': 'totalCost', 'aggregation': 'sum'}],
-        'fromTimestamp': start.strftime('%Y-%m-%dT%H:%M:%SZ'),
-        'toTimestamp': now.strftime('%Y-%m-%dT%H:%M:%SZ'),
-    }
-    if group_by_model:
-        query_obj['dimensions'] = [{'field': 'providedModelName'}]
+    full_metrics = [
+        {'measure': 'totalCost', 'aggregation': 'sum'},
+        {'measure': 'count', 'aggregation': 'count'},
+        {'measure': 'inputTokens', 'aggregation': 'sum'},
+        {'measure': 'outputTokens', 'aggregation': 'sum'},
+        {'measure': 'totalTokens', 'aggregation': 'sum'},
+        {'measure': 'latency', 'aggregation': 'avg'},
+    ]
+    basic_metrics = [{'measure': 'totalCost', 'aggregation': 'sum'}]
 
-    url = f"{base}/api/public/v2/metrics?query={urllib.parse.quote(json.dumps(query_obj))}"
+    def _run_query(metrics_list):
+        query_obj = {
+            'view': 'observations',
+            'metrics': metrics_list,
+            'fromTimestamp': start.strftime('%Y-%m-%dT%H:%M:%SZ'),
+            'toTimestamp': now.strftime('%Y-%m-%dT%H:%M:%SZ'),
+        }
+        if group_by_model:
+            query_obj['dimensions'] = [{'field': 'providedModelName'}]
+        if daily_granularity:
+            query_obj['timeDimension'] = {'granularity': 'day'}
 
-    creds = base64.b64encode(f"{public_key}:{secret_key}".encode('utf-8')).decode('ascii')
-    req = urllib.request.Request(
-        url,
-        headers={
-            'Authorization': f'Basic {creds}',
-            'Accept': 'application/json',
-        },
-        method='GET',
-    )
+        url = f"{base}/api/public/v2/metrics?query={urllib.parse.quote(json.dumps(query_obj))}"
+        creds = base64.b64encode(f"{public_key}:{secret_key}".encode('utf-8')).decode('ascii')
+        req = urllib.request.Request(
+            url,
+            headers={
+                'Authorization': f'Basic {creds}',
+                'Accept': 'application/json',
+            },
+            method='GET',
+        )
+        return req, creds
 
+    req, creds = _run_query(full_metrics)
     try:
-        with urllib.request.urlopen(req, timeout=12) as resp:
+        with urllib.request.urlopen(req, timeout=15) as resp:
             payload = json.loads(resp.read().decode('utf-8'))
     except urllib.error.HTTPError as exc:
-        if exc.code == 429:
+        if exc.code == 400:
+            # Fallback to minimal totalCost-only metrics if an older Langfuse instance rejects extra measures
+            req_basic, _ = _run_query(basic_metrics)
+            try:
+                with urllib.request.urlopen(req_basic, timeout=15) as resp:
+                    payload = json.loads(resp.read().decode('utf-8'))
+            except urllib.error.HTTPError as exc2:
+                if exc2.code == 429:
+                    return _fetch_observations_fallback_rows(public_key, secret_key, base, start, now, creds)
+                body2 = exc2.read().decode('utf-8', errors='ignore')
+                return False, f'Langfuse API error ({exc2.code}): {body2[:180]}'
+            except Exception as exc2:
+                return False, f'Langfuse connection failed: {exc2}'
+        elif exc.code == 429:
             return _fetch_observations_fallback_rows(public_key, secret_key, base, start, now, creds)
-        body = exc.read().decode('utf-8', errors='ignore')
-        return False, f'Langfuse API error ({exc.code}): {body[:180]}'
+        else:
+            body = exc.read().decode('utf-8', errors='ignore')
+            return False, f'Langfuse API error ({exc.code}): {body[:180]}'
     except Exception as exc:
         return False, f'Langfuse connection failed: {exc}'
 
@@ -180,24 +256,100 @@ def _fetch_raw_metrics_rows(public_key: str, secret_key: str, host: str = 'https
     return True, (rows if isinstance(rows, list) else [])
 
 
-def _sum_rows_for_key(rows, filter_by_model: bool, provider: str = '', allowed_models: str = '', include_unmatched: bool = True) -> float:
+def _num(val, cast=float, default=0):
+    if val is None or val == '':
+        return default
+    try:
+        return cast(val)
+    except (TypeError, ValueError):
+        return default
+
+
+def _aggregate_rows_for_key(rows, filter_by_model: bool, provider: str = '', allowed_models: str = '', include_unmatched: bool = True) -> dict:
     total_cost = 0.0
+    total_calls = 0
+    total_in = 0
+    total_out = 0
+    total_tok = 0
+    lat_weighted_sum = 0.0
+    lat_weight = 0
+    models_map = {}
+
     for row in rows:
         if not isinstance(row, dict):
             continue
-        model_name = row.get('providedModelName') or row.get('model') or ''
+        model_name = (row.get('providedModelName') or row.get('model') or '').strip()
         if filter_by_model:
             if model_name:
                 if not _model_matches_key(model_name, provider, allowed_models):
                     continue
             elif not include_unmatched:
                 continue
-        val = row.get('sum_totalCost') or row.get('totalCost_sum') or row.get('totalCost') or 0
-        try:
-            total_cost += float(val)
-        except (TypeError, ValueError):
-            pass
-    return float(total_cost)
+
+        cost_val = _num(row.get('sum_totalCost') or row.get('totalCost_sum') or row.get('totalCost'), float, 0.0)
+        calls_val = _num(row.get('count_count') or row.get('count'), int, 0)
+        in_val = _num(row.get('sum_inputTokens') or row.get('inputTokens_sum'), int, 0)
+        out_val = _num(row.get('sum_outputTokens') or row.get('outputTokens_sum'), int, 0)
+        tok_val = _num(row.get('sum_totalTokens') or row.get('totalTokens_sum'), int, 0) or (in_val + out_val)
+        lat_raw = row.get('avg_latency') if row.get('avg_latency') is not None else row.get('latency_avg')
+        lat_val = _num(lat_raw, float, None)
+
+        total_cost += cost_val
+        total_calls += calls_val
+        total_in += in_val
+        total_out += out_val
+        total_tok += tok_val
+        if lat_val is not None:
+            w = calls_val if calls_val > 0 else 1
+            lat_weighted_sum += lat_val * w
+            lat_weight += w
+
+        if model_name:
+            m_entry = models_map.setdefault(model_name, {
+                'model_name': model_name,
+                'calls_count': 0,
+                'input_tokens': 0,
+                'output_tokens': 0,
+                'total_tokens': 0,
+                'spend': 0.0,
+                'lat_sum': 0.0,
+                'lat_w': 0,
+            })
+            m_entry['spend'] += cost_val
+            m_entry['calls_count'] += calls_val
+            m_entry['input_tokens'] += in_val
+            m_entry['output_tokens'] += out_val
+            m_entry['total_tokens'] += tok_val
+            if lat_val is not None:
+                w = calls_val if calls_val > 0 else 1
+                m_entry['lat_sum'] += lat_val * w
+                m_entry['lat_w'] += w
+
+    models_list = []
+    for m_entry in models_map.values():
+        models_list.append({
+            'model_name': m_entry['model_name'],
+            'calls_count': m_entry['calls_count'],
+            'input_tokens': m_entry['input_tokens'],
+            'output_tokens': m_entry['output_tokens'],
+            'total_tokens': m_entry['total_tokens'],
+            'spend': float(m_entry['spend']),
+            'avg_latency_sec': round(m_entry['lat_sum'] / m_entry['lat_w'], 3) if m_entry['lat_w'] > 0 else None,
+        })
+
+    return {
+        'spend': float(total_cost),
+        'calls_count': total_calls,
+        'input_tokens': total_in,
+        'output_tokens': total_out,
+        'total_tokens': total_tok,
+        'avg_latency_sec': round(lat_weighted_sum / lat_weight, 3) if lat_weight > 0 else None,
+        'models': models_list,
+    }
+
+
+def _sum_rows_for_key(rows, filter_by_model: bool, provider: str = '', allowed_models: str = '', include_unmatched: bool = True) -> float:
+    return _aggregate_rows_for_key(rows, filter_by_model, provider, allowed_models, include_unmatched)['spend']
 
 
 def fetch_langfuse_spend(
@@ -234,18 +386,29 @@ def compute_severity(key_obj, spend: float) -> str:
     return 'OK'
 
 
-def record_usage_history(key_obj, spend: float, severity: str):
-    """Upsert today's IST usage snapshot for a key into LangfuseUsageHistory."""
+def record_usage_history(
+    key_obj,
+    spend: float,
+    severity: str,
+    calls_count: int = 0,
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+    total_tokens: int = 0,
+    avg_latency_sec=None,
+    usage_date_override=None,
+    preserve_manual_spend: bool = False,
+):
+    """Upsert IST usage snapshot for a key into LangfuseUsageHistory."""
     from app.extensions import db
     from app.models import LangfuseUsageHistory
 
     now_utc = datetime.now(timezone.utc)
-    today_ist = now_utc.astimezone(ZoneInfo('Asia/Kolkata')).date()
+    target_date = usage_date_override or now_utc.astimezone(ZoneInfo('Asia/Kolkata')).date()
     window = key_obj.langfuse_window or '1d'
 
     row = LangfuseUsageHistory.query.filter_by(
         key_id=key_obj.id,
-        usage_date=today_ist,
+        usage_date=target_date,
         window=window,
     ).first()
 
@@ -253,17 +416,60 @@ def record_usage_history(key_obj, spend: float, severity: str):
         row = LangfuseUsageHistory(
             key_id=key_obj.id,
             application_id=key_obj.application_id,
-            usage_date=today_ist,
+            usage_date=target_date,
             window=window,
+            spend=float(spend),
         )
         db.session.add(row)
+    elif not (preserve_manual_spend and float(spend or 0.0) == 0.0 and float(row.spend or 0.0) > 0.0):
+        row.spend = float(spend)
 
-    row.spend = float(spend)
+    row.calls_count = int(calls_count or 0)
+    row.input_tokens = int(input_tokens or 0)
+    row.output_tokens = int(output_tokens or 0)
+    row.total_tokens = int(total_tokens or 0)
+    row.avg_latency_sec = avg_latency_sec
     row.warning_limit = key_obj.langfuse_warning_limit
     row.alert_limit = key_obj.langfuse_alert_limit
     row.severity = severity
     row.synced_at = now_utc
     return row
+
+
+def record_model_usage(key_obj, models_list: list, usage_date_override=None):
+    """Upsert daily per-model breakdown rows into LangfuseModelUsage."""
+    if not models_list:
+        return
+    from app.extensions import db
+    from app.models import LangfuseModelUsage
+
+    now_utc = datetime.now(timezone.utc)
+    target_date = usage_date_override or now_utc.astimezone(ZoneInfo('Asia/Kolkata')).date()
+
+    for m in models_list:
+        m_name = (m.get('model_name') or '').strip()[:120]
+        if not m_name:
+            continue
+        row = LangfuseModelUsage.query.filter_by(
+            key_id=key_obj.id,
+            usage_date=target_date,
+            model_name=m_name,
+        ).first()
+        if not row:
+            row = LangfuseModelUsage(
+                key_id=key_obj.id,
+                application_id=key_obj.application_id,
+                usage_date=target_date,
+                model_name=m_name,
+            )
+            db.session.add(row)
+        row.calls_count = int(m.get('calls_count') or 0)
+        row.input_tokens = int(m.get('input_tokens') or 0)
+        row.output_tokens = int(m.get('output_tokens') or 0)
+        row.total_tokens = int(m.get('total_tokens') or 0)
+        row.avg_latency_sec = m.get('avg_latency_sec')
+        row.spend = float(m.get('spend') or 0.0)
+        row.synced_at = now_utc
 
 
 def _maybe_send_backend_alert(key_obj, spend: float, severity: str, window: str):
@@ -358,13 +564,6 @@ def sync_key_usage(key_obj, metrics_cache=None):
         ok, rows_or_err = metrics_cache[cache_key]
         if not ok:
             return False, rows_or_err
-        spend = _sum_rows_for_key(
-            rows_or_err,
-            True,
-            key_obj.provider or '',
-            key_obj.allowed_models or '',
-            include_unmatched=(sibling_count <= 1),
-        )
     else:
         ok, rows_or_err = _fetch_raw_metrics_rows(
             public_key=pk,
@@ -377,22 +576,133 @@ def sync_key_usage(key_obj, metrics_cache=None):
             metrics_cache[cache_key] = (ok, rows_or_err)
         if not ok:
             return False, rows_or_err
-        spend = _sum_rows_for_key(
-            rows_or_err,
-            True,
-            key_obj.provider or '',
-            key_obj.allowed_models or '',
-            include_unmatched=(sibling_count <= 1),
-        )
 
+    agg = _aggregate_rows_for_key(
+        rows_or_err,
+        True,
+        key_obj.provider or '',
+        key_obj.allowed_models or '',
+        include_unmatched=(sibling_count <= 1),
+    )
+    spend = agg['spend']
     severity = compute_severity(key_obj, spend)
     key_obj.langfuse_last_spend = spend
     key_obj.langfuse_last_severity = severity
     key_obj.langfuse_last_synced_at = datetime.now(timezone.utc)
-    record_usage_history(key_obj, spend, severity)
+    record_usage_history(
+        key_obj,
+        spend,
+        severity,
+        calls_count=agg['calls_count'],
+        input_tokens=agg['input_tokens'],
+        output_tokens=agg['output_tokens'],
+        total_tokens=agg['total_tokens'],
+        avg_latency_sec=agg['avg_latency_sec'],
+    )
+    record_model_usage(key_obj, agg['models'])
     _maybe_send_backend_alert(key_obj, spend, severity, window)
     db.session.commit()
-    return True, {'spend': spend, 'severity': severity, 'window': window}
+    return True, {
+        'spend': spend,
+        'severity': severity,
+        'window': window,
+        'calls_count': agg['calls_count'],
+        'total_tokens': agg['total_tokens'],
+    }
+
+
+def backfill_langfuse_history(days: int = 30):
+    """
+    Backfill historical daily spend, calls, tokens, latency, and per-model breakdown
+    for the last `days` days (1 API call per unique Langfuse project using daily granularity).
+    Preserves any existing non-zero manual spend entries when Langfuse returns 0.
+    """
+    from app.extensions import db
+    from app.models import APIKeyMetadata
+
+    now = datetime.now(timezone.utc)
+    start = now - timedelta(days=max(1, min(90, int(days))))
+    keys = APIKeyMetadata.query.filter(APIKeyMetadata.status != 'Revoked').all()
+    project_cache = {}
+    days_updated = 0
+    errors = []
+
+    for key_obj in keys:
+        if not key_obj.langfuse_public_key or not key_obj.langfuse_secret_key:
+            continue
+
+        sibling_count = 1
+        if key_obj.application_id:
+            sibling_count = APIKeyMetadata.query.filter(
+                APIKeyMetadata.application_id == key_obj.application_id,
+                APIKeyMetadata.environment == key_obj.environment,
+                APIKeyMetadata.status != 'Revoked',
+            ).count()
+
+        pk = key_obj.decrypted_langfuse_public_key
+        sk = key_obj.decrypted_langfuse_secret_key
+        host = key_obj.langfuse_host or 'https://cloud.langfuse.com'
+        cache_key = (pk, host)
+
+        if cache_key not in project_cache:
+            project_cache[cache_key] = _fetch_raw_metrics_rows(
+                public_key=pk,
+                secret_key=sk,
+                host=host,
+                window='1d',
+                group_by_model=True,
+                start_override=start,
+                end_override=now,
+                daily_granularity=True,
+            )
+
+        ok, rows_or_err = project_cache[cache_key]
+        if not ok:
+            errors.append(f"{key_obj.name}: {rows_or_err}")
+            continue
+
+        rows_by_day = {}
+        for r in rows_or_err:
+            if not isinstance(r, dict):
+                continue
+            ts_raw = r.get('time_dimension') or r.get('date') or r.get('timestamp') or ''
+            date_part = str(ts_raw)[:10]
+            if len(date_part) != 10:
+                continue
+            try:
+                day_obj = datetime.strptime(date_part, '%Y-%m-%d').date()
+            except ValueError:
+                continue
+            rows_by_day.setdefault(day_obj, []).append(r)
+
+        for day_obj, day_rows in rows_by_day.items():
+            agg = _aggregate_rows_for_key(
+                day_rows,
+                True,
+                key_obj.provider or '',
+                key_obj.allowed_models or '',
+                include_unmatched=(sibling_count <= 1),
+            )
+            if agg['spend'] <= 0 and agg['calls_count'] <= 0 and agg['total_tokens'] <= 0:
+                continue
+            severity = compute_severity(key_obj, agg['spend'])
+            record_usage_history(
+                key_obj,
+                agg['spend'],
+                severity,
+                calls_count=agg['calls_count'],
+                input_tokens=agg['input_tokens'],
+                output_tokens=agg['output_tokens'],
+                total_tokens=agg['total_tokens'],
+                avg_latency_sec=agg['avg_latency_sec'],
+                usage_date_override=day_obj,
+                preserve_manual_spend=True,
+            )
+            record_model_usage(key_obj, agg['models'], usage_date_override=day_obj)
+            days_updated += 1
+
+    db.session.commit()
+    return {'days_updated': days_updated, 'errors': errors}
 
 
 def sync_all_langfuse_keys():

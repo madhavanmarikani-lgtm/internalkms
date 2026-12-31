@@ -560,3 +560,78 @@ def test_bugfix_regressions_window_days_key_delete_and_open_redirect(test_client
     del_res = test_client.post(f'/api-keys/{del_id}/delete', follow_redirects=True)
     assert del_res.status_code == 200
     assert b'deleted' in del_res.data
+
+
+def test_langfuse_model_token_latency_sync_and_dashboard(test_client, app):
+    from datetime import date, datetime, timezone
+    from unittest.mock import patch
+    from app.models import LangfuseModelUsage, LangfuseUsageHistory
+    from app.services.crypto_service import encrypt_value
+    from app.services.langfuse_metrics_service import backfill_langfuse_history, sync_key_usage
+
+    login(test_client, 'test_admin', 'AdminPass123')
+
+    with app.app_context():
+        k = APIKeyMetadata(
+            name='ModelTest_Prod',
+            provider='OpenAI',
+            environment='Production',
+            owner_name='Tester',
+            langfuse_public_key=encrypt_value('pk-lf-model'),
+            langfuse_secret_key=encrypt_value('sk-lf-model'),
+            langfuse_window='1d',
+            status='Active',
+        )
+        db.session.add(k)
+        db.session.commit()
+        key_id = k.id
+
+        mock_rows = [{
+            'providedModelName': 'gpt-4o',
+            'sum_totalCost': 0.25,
+            'count_count': 42,
+            'sum_inputTokens': 12000,
+            'sum_outputTokens': 3500,
+            'sum_totalTokens': 15500,
+            'avg_latency': 1.45,
+        }]
+        with patch('app.services.langfuse_metrics_service._fetch_raw_metrics_rows', return_value=(True, mock_rows)):
+            ok, info = sync_key_usage(k)
+            assert ok is True
+            assert info['calls_count'] == 42
+            assert info['total_tokens'] == 15500
+
+        # Backfill preserves existing manual spend while adding model breakdown
+        manual_day = date(2026, 12, 21)
+        db.session.add(LangfuseUsageHistory(
+            key_id=key_id,
+            usage_date=manual_day,
+            window='1d',
+            spend=1.23,
+            severity='OK',
+        ))
+        db.session.commit()
+
+        backfill_rows = [{
+            'time_dimension': '2026-12-21T00:00:00Z',
+            'providedModelName': 'gpt-4o-mini',
+            'sum_totalCost': 0.0,
+            'count_count': 10,
+            'sum_inputTokens': 500,
+            'sum_outputTokens': 200,
+            'sum_totalTokens': 700,
+            'avg_latency': 0.8,
+        }]
+        with patch('app.services.langfuse_metrics_service._fetch_raw_metrics_rows', return_value=(True, backfill_rows)):
+            bf = backfill_langfuse_history(days=30)
+            assert bf['days_updated'] >= 1
+            hist = LangfuseUsageHistory.query.filter_by(key_id=key_id, usage_date=manual_day).first()
+            assert hist.spend == 1.23
+            assert hist.calls_count == 10
+            assert LangfuseModelUsage.query.filter_by(key_id=key_id, model_name='gpt-4o-mini').first() is not None
+
+    today_month = datetime.now(timezone.utc).strftime('%Y-%m')
+    dash = test_client.get(f'/langfuse/dashboard?month={today_month}')
+    assert dash.status_code == 200
+    assert b'Top Models by Spend' in dash.data
+    assert b'gpt-4o' in dash.data

@@ -88,6 +88,11 @@
           </span>
         {% endif %}
       </div>
+      {% if grand_total_calls or grand_total_tokens %}
+      <div class="text-muted mt-1 font-monospace" style="font-size: 0.72rem;" title="{{ grand_total_calls }} calls / {{ grand_total_tokens }} tokens">
+        {{ grand_total_calls | compact_num }} calls &bull; {{ grand_total_tokens | compact_num }} tokens{% if grand_avg_latency_sec is not none %} &bull; {{ grand_avg_latency_sec }}s avg{% endif %}
+      </div>
+      {% endif %}
     </div>
   </div>
   <div class="col-sm-6 col-xl-3">
@@ -240,6 +245,55 @@
   </div>
 </div>
 
+<!-- Top Models by Spend -->
+{% if model_summary %}
+<div class="card card-custom p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+      <i data-lucide="sparkles" class="text-primary"></i>
+      <span>Top Models by Spend ({{ current_day or current_month }})</span>
+    </h6>
+    <span class="badge badge-soft-slate">{{ model_summary|length }} model{{ '' if model_summary|length == 1 else 's' }}</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr>
+          <th>Model</th>
+          <th>Provider</th>
+          <th class="text-end">Calls</th>
+          <th class="text-end">Tokens (In / Out)</th>
+          <th class="text-end">Avg Latency</th>
+          <th class="text-end">Total Spend</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ms in model_summary[:15] %}
+        <tr>
+          <td><span class="badge badge-soft-slate font-monospace">{{ ms.model_name }}</span></td>
+          <td><span class="badge-provider badge-{{ ms.provider.lower().replace(' ', '-') }}">{{ ms.provider }}</span></td>
+          <td class="text-end font-monospace">{{ ms.calls_count | compact_num }}</td>
+          <td class="text-end font-monospace text-muted" title="Total: {{ ms.total_tokens }}">
+            {{ ms.input_tokens | compact_num }} / {{ ms.output_tokens | compact_num }}
+          </td>
+          <td class="text-end">
+            {% if ms.avg_latency_sec is not none %}
+              <span class="badge {% if ms.avg_latency_sec <= 2.0 %}bg-success-subtle text-success{% elif ms.avg_latency_sec <= 5.0 %}bg-warning-subtle text-dark{% else %}bg-danger-subtle text-danger{% endif %} font-monospace">
+                {{ ms.avg_latency_sec }}s
+              </span>
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="text-end fw-bold font-monospace">{{ ms.spend | usd }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
 <!-- Applications Accordion (Click App to view Daily Usage, Monthly Key Spend & Rotation Date) -->
 <div class="card card-custom p-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -292,6 +346,20 @@
                     <span class="text-muted">Monthly Spend:</span>
                     <strong class="font-monospace text-primary">{{ ki.monthly_spend | usd }}</strong>
                   </div>
+                  {% if ki.calls_count or ki.total_tokens %}
+                  <div title="{{ ki.calls_count }} calls / {{ ki.total_tokens }} tokens">
+                    <span class="badge bg-light text-dark border font-monospace">
+                      {{ ki.calls_count | compact_num }} calls &bull; {{ ki.total_tokens | compact_num }} tok
+                    </span>
+                  </div>
+                  {% endif %}
+                  {% if ki.avg_latency_sec is not none %}
+                  <div>
+                    <span class="badge {% if ki.avg_latency_sec <= 2.0 %}bg-success-subtle text-success{% elif ki.avg_latency_sec <= 5.0 %}bg-warning-subtle text-dark{% else %}bg-danger-subtle text-danger{% endif %} font-monospace">
+                      {{ ki.avg_latency_sec }}s avg
+                    </span>
+                  </div>
+                  {% endif %}
                   <div>
                     <span class="text-muted">Last Rotated:</span>
                     <strong class="font-monospace text-dark">{{ ki.last_rotated }}</strong>
@@ -305,6 +373,17 @@
                 </div>
               </div>
 
+              {% if ki.model_breakdown %}
+              <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+                <span class="text-muted small me-1" style="font-size: 0.72rem;">Models:</span>
+                {% for km in ki.model_breakdown[:6] %}
+                <span class="badge bg-light text-dark border font-monospace" style="font-size: 0.7rem;" title="{{ km.calls_count }} calls, {{ km.total_tokens }} tokens">
+                  {{ km.model_name }}: {{ km.spend | usd }} ({{ km.calls_count | compact_num }})
+                </span>
+                {% endfor %}
+              </div>
+              {% endif %}
+
               {% if ki.daily_rows %}
               <div class="table-responsive mt-2">
                 <table class="table table-sm table-bordered bg-white align-middle mb-0 small">
@@ -312,6 +391,8 @@
                     <tr>
                       <th>Date (IST)</th>
                       <th>Daily Spend</th>
+                      <th>Calls</th>
+                      <th>Tokens</th>
                       <th>Alert Limit</th>
                       <th>Status</th>
                       <th>Synced At (IST)</th>
@@ -322,6 +403,8 @@
                     <tr>
                       <td class="fw-medium text-nowrap">{{ dr.usage_date.strftime('%Y-%m-%d') }}</td>
                       <td class="fw-bold font-monospace">{{ dr.spend | usd }}</td>
+                      <td class="font-monospace text-muted">{{ (dr.calls_count or 0) | compact_num }}</td>
+                      <td class="font-monospace text-muted" title="In: {{ dr.input_tokens or 0 }} / Out: {{ dr.output_tokens or 0 }}">{{ (dr.total_tokens or 0) | compact_num }}</td>
                       <td class="font-monospace">{{ dr.alert_limit | usd }}</td>
                       <td>
                         <span class="badge {% if dr.severity == 'ALERT' %}bg-danger{% elif dr.severity == 'WARNING' %}bg-warning text-dark{% else %}bg-success{% endif %}">{{ dr.severity }}</span>

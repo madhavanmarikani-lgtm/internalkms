@@ -355,6 +355,11 @@ class LangfuseUsageHistory(db.Model):
     warning_limit = db.Column(db.Float, nullable=True)
     alert_limit = db.Column(db.Float, nullable=True)
     severity = db.Column(db.String(20), nullable=False, default='OK')
+    calls_count = db.Column(db.Integer, nullable=False, default=0)
+    input_tokens = db.Column(db.Integer, nullable=False, default=0)
+    output_tokens = db.Column(db.Integer, nullable=False, default=0)
+    total_tokens = db.Column(db.Integer, nullable=False, default=0)
+    avg_latency_sec = db.Column(db.Float, nullable=True)
     synced_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     __table_args__ = (
@@ -365,3 +370,30 @@ class LangfuseUsageHistory(db.Model):
 
     def __repr__(self):
         return f'<LangfuseUsageHistory key={self.key_id} date={self.usage_date} spend={self.spend}>'
+
+
+class LangfuseModelUsage(db.Model):
+    """Stores daily per-key, per-model spend, calls, tokens, and latency from Langfuse."""
+    __tablename__ = 'langfuse_model_usage'
+
+    id = db.Column(db.Integer, primary_key=True)
+    key_id = db.Column(db.Integer, db.ForeignKey('api_key_metadata.id'), nullable=False, index=True)
+    application_id = db.Column(db.Integer, db.ForeignKey('applications.id'), nullable=True)
+    usage_date = db.Column(db.Date, nullable=False, index=True)
+    model_name = db.Column(db.String(120), nullable=False)
+    calls_count = db.Column(db.Integer, nullable=False, default=0)
+    input_tokens = db.Column(db.Integer, nullable=False, default=0)
+    output_tokens = db.Column(db.Integer, nullable=False, default=0)
+    total_tokens = db.Column(db.Integer, nullable=False, default=0)
+    avg_latency_sec = db.Column(db.Float, nullable=True)
+    spend = db.Column(db.Float, nullable=False, default=0.0)
+    synced_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    __table_args__ = (
+        db.UniqueConstraint('key_id', 'usage_date', 'model_name', name='uq_langfuse_model_key_date_name'),
+    )
+
+    key_metadata = db.relationship('APIKeyMetadata', backref=db.backref('langfuse_model_usage', lazy='dynamic'))
+
+    def __repr__(self):
+        return f'<LangfuseModelUsage key={self.key_id} date={self.usage_date} model={self.model_name} spend={self.spend}>'

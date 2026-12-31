@@ -6,7 +6,7 @@ from flask import Blueprint, Response, current_app, flash, redirect, render_temp
 from flask_login import current_user, login_required
 from app.auth.decorators import admin_required
 from app.extensions import db
-from app.models import APIKeyMetadata, Application, LangfuseAlertLog, LangfuseUsageHistory, SystemSetting
+from app.models import APIKeyMetadata, Application, LangfuseAlertLog, LangfuseModelUsage, LangfuseUsageHistory, SystemSetting
 from app.services.audit_service import log_audit
 from app.services.crypto_service import encrypt_value
 from app.services.langfuse_metrics_service import WINDOW_LABELS, format_usd, sync_all_langfuse_keys, sync_key_usage
@@ -288,10 +288,85 @@ def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter
             return round(((curr_val - prev_val) / prev_val) * 100.0, 1)
         return None
 
+    # Query model-wise usage rows for the selected month/day/app/provider
+    model_rows_q = LangfuseModelUsage.query.filter(
+        LangfuseModelUsage.usage_date >= month_start,
+        LangfuseModelUsage.usage_date < next_month_start,
+    )
+    if day_filter:
+        try:
+            day_dt = datetime.strptime(day_filter, '%Y-%m-%d').date()
+            model_rows_q = model_rows_q.filter(LangfuseModelUsage.usage_date == day_dt)
+        except ValueError:
+            pass
+    model_rows_all = [mr for mr in model_rows_q.all() if mr.key_id in allowed_key_ids]
+
+    key_provider_map = {k.id: (k.provider or 'Unknown') for k in active_keys}
+    model_agg = {}
+    models_by_key = {}
+    for mr in model_rows_all:
+        sp_m = float(mr.spend or 0.0)
+        calls_m = int(mr.calls_count or 0)
+        in_m = int(mr.input_tokens or 0)
+        out_m = int(mr.output_tokens or 0)
+        tok_m = int(mr.total_tokens or 0)
+        lat_m = mr.avg_latency_sec
+
+        # Per-key model breakdown
+        km_entry = models_by_key.setdefault(mr.key_id, {}).setdefault(mr.model_name, {
+            'model_name': mr.model_name,
+            'calls_count': 0,
+            'total_tokens': 0,
+            'spend': 0.0,
+        })
+        km_entry['calls_count'] += calls_m
+        km_entry['total_tokens'] += tok_m
+        km_entry['spend'] += sp_m
+
+        # Global Top Models aggregation
+        gm = model_agg.setdefault(mr.model_name, {
+            'model_name': mr.model_name,
+            'provider': key_provider_map.get(mr.key_id, 'Unknown'),
+            'calls_count': 0,
+            'input_tokens': 0,
+            'output_tokens': 0,
+            'total_tokens': 0,
+            'spend': 0.0,
+            'lat_sum': 0.0,
+            'lat_w': 0,
+        })
+        gm['calls_count'] += calls_m
+        gm['input_tokens'] += in_m
+        gm['output_tokens'] += out_m
+        gm['total_tokens'] += tok_m
+        gm['spend'] += sp_m
+        if lat_m is not None:
+            w = calls_m if calls_m > 0 else 1
+            gm['lat_sum'] += float(lat_m) * w
+            gm['lat_w'] += w
+
+    model_summary = []
+    for gm in model_agg.values():
+        model_summary.append({
+            'model_name': gm['model_name'],
+            'provider': gm['provider'],
+            'calls_count': gm['calls_count'],
+            'input_tokens': gm['input_tokens'],
+            'output_tokens': gm['output_tokens'],
+            'total_tokens': gm['total_tokens'],
+            'spend': float(gm['spend']),
+            'avg_latency_sec': round(gm['lat_sum'] / gm['lat_w'], 2) if gm['lat_w'] > 0 else None,
+        })
+    model_summary.sort(key=lambda x: x['spend'], reverse=True)
+
     app_cards = []
     grand_total_spend = 0.0
     prev_grand_total_spend = 0.0
     total_synced_keys = 0
+    grand_total_calls = 0
+    grand_total_tokens = 0
+    grand_lat_sum = 0.0
+    grand_lat_w = 0
 
     for app_obj in applications:
         app_keys = keys_by_app.get(app_obj.id, [])
@@ -304,6 +379,31 @@ def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter
             daily_rows = rows_by_key.get(k.id, [])
             key_monthly_spend = sum(float(r.spend or 0.0) for r in daily_rows)
             key_prev_spend = float(prev_spend_by_key.get(k.id, 0.0))
+            key_calls = sum(int(getattr(r, 'calls_count', 0) or 0) for r in daily_rows)
+            key_tokens = sum(int(getattr(r, 'total_tokens', 0) or 0) for r in daily_rows)
+
+            k_lat_sum = 0.0
+            k_lat_w = 0
+            for r in daily_rows:
+                rlat = getattr(r, 'avg_latency_sec', None)
+                if rlat is not None:
+                    rc = int(getattr(r, 'calls_count', 0) or 0)
+                    rw = rc if rc > 0 else 1
+                    k_lat_sum += float(rlat) * rw
+                    k_lat_w += rw
+            key_avg_lat = round(k_lat_sum / k_lat_w, 2) if k_lat_w > 0 else None
+
+            grand_total_calls += key_calls
+            grand_total_tokens += key_tokens
+            grand_lat_sum += k_lat_sum
+            grand_lat_w += k_lat_w
+
+            key_models = sorted(
+                models_by_key.get(k.id, {}).values(),
+                key=lambda x: x['spend'],
+                reverse=True,
+            )
+
             app_total_spend += key_monthly_spend
             app_prev_spend += key_prev_spend
             if daily_rows:
@@ -313,6 +413,10 @@ def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter
                 'monthly_spend': key_monthly_spend,
                 'prev_spend': key_prev_spend,
                 'mom_pct': _calc_mom_pct(key_monthly_spend, key_prev_spend),
+                'calls_count': key_calls,
+                'total_tokens': key_tokens,
+                'avg_latency_sec': key_avg_lat,
+                'model_breakdown': key_models,
                 'days_tracked': len(daily_rows),
                 'daily_rows': daily_rows,
                 'last_rotated': k.last_rotated_at.strftime('%Y-%m-%d') if k.last_rotated_at else 'Never',
@@ -453,6 +557,10 @@ def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter
         'prev_grand_total_spend': prev_grand_total_spend,
         'mom_total_pct': mom_total_pct,
         'prev_month': prev_month_str,
+        'grand_total_calls': grand_total_calls,
+        'grand_total_tokens': grand_total_tokens,
+        'grand_avg_latency_sec': round(grand_lat_sum / grand_lat_w, 2) if grand_lat_w > 0 else None,
+        'model_summary': model_summary,
         'total_apps': len(app_cards),
         'total_keys': len(active_keys),
         'total_synced_keys': total_synced_keys,
@@ -540,7 +648,8 @@ def export_dashboard():
     writer = csv.writer(output)
     writer.writerow([
         'usage_date', 'application', 'key_name', 'environment', 'provider',
-        'daily_spend_usd', 'alert_limit_usd', 'severity', 'synced_at_utc'
+        'daily_spend_usd', 'calls_count', 'input_tokens', 'output_tokens', 'total_tokens', 'avg_latency_sec',
+        'alert_limit_usd', 'severity', 'synced_at_utc'
     ])
     for r in ctx['filtered_rows']:
         writer.writerow([
@@ -550,6 +659,11 @@ def export_dashboard():
             r.key_metadata.environment if r.key_metadata else '',
             r.key_metadata.provider if r.key_metadata else '',
             format_usd(r.spend or 0.0).lstrip('$'),
+            int(getattr(r, 'calls_count', 0) or 0),
+            int(getattr(r, 'input_tokens', 0) or 0),
+            int(getattr(r, 'output_tokens', 0) or 0),
+            int(getattr(r, 'total_tokens', 0) or 0),
+            getattr(r, 'avg_latency_sec', '') if getattr(r, 'avg_latency_sec', None) is not None else '',
             format_usd(r.alert_limit).lstrip('$') if r.alert_limit is not None else '',
             r.severity or 'OK',
             r.synced_at.strftime('%Y-%m-%d %H:%M:%S') if r.synced_at else '',

@@ -123,6 +123,18 @@ def ensure_schema_columns():
         if 'key_id' not in lf_cols:
             db.session.execute(text('ALTER TABLE langfuse_alert_logs ADD COLUMN key_id INTEGER'))
             db.session.commit()
+    if inspector.has_table('langfuse_usage_history'):
+        hist_cols = {c['name'] for c in inspector.get_columns('langfuse_usage_history')}
+        for col_name, col_def in (
+            ('calls_count', 'INTEGER NOT NULL DEFAULT 0'),
+            ('input_tokens', 'INTEGER NOT NULL DEFAULT 0'),
+            ('output_tokens', 'INTEGER NOT NULL DEFAULT 0'),
+            ('total_tokens', 'INTEGER NOT NULL DEFAULT 0'),
+            ('avg_latency_sec', 'FLOAT'),
+        ):
+            if col_name not in hist_cols:
+                db.session.execute(text(f'ALTER TABLE langfuse_usage_history ADD COLUMN {col_name} {col_def}'))
+                db.session.commit()
 
 
 def create_app(config_name=None):
@@ -174,6 +186,18 @@ def create_app(config_name=None):
     def usd_filter(value):
         from app.services.langfuse_metrics_service import format_usd
         return format_usd(value)
+
+    @app.template_filter('compact_num')
+    def compact_num_filter(value):
+        try:
+            n = int(value or 0)
+        except (TypeError, ValueError):
+            return '0'
+        if n >= 1_000_000:
+            return f"{n / 1_000_000:.2f}M".rstrip('0').rstrip('.')
+        if n >= 1_000:
+            return f"{n / 1_000:.1f}K".rstrip('0').rstrip('.')
+        return f"{n:,}"
 
     @app.template_filter('ist')
     def ist_filter(value):

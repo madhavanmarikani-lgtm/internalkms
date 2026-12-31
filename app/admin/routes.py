@@ -512,6 +512,7 @@ def delete_db_row():
     if table == 'api_key_metadata':
         db.session.execute(text(f'DELETE FROM {_quote_ident("expiry_alerts")} WHERE {_quote_ident("key_id")} = :pk_val'), {'pk_val': typed_pk_val})
         db.session.execute(text(f'DELETE FROM {_quote_ident("key_rotation_logs")} WHERE {_quote_ident("key_id")} = :pk_val'), {'pk_val': typed_pk_val})
+        db.session.execute(text(f'DELETE FROM {_quote_ident("langfuse_model_usage")} WHERE {_quote_ident("key_id")} = :pk_val'), {'pk_val': typed_pk_val})
         db.session.execute(text(f'DELETE FROM {_quote_ident("langfuse_usage_history")} WHERE {_quote_ident("key_id")} = :pk_val'), {'pk_val': typed_pk_val})
         db.session.execute(text(f'UPDATE {_quote_ident("langfuse_alert_logs")} SET {_quote_ident("key_id")} = NULL WHERE {_quote_ident("key_id")} = :pk_val'), {'pk_val': typed_pk_val})
         
