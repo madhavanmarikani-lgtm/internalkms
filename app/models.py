@@ -400,11 +400,14 @@ class LangfuseModelUsage(db.Model):
 
 
 class ProviderCredit(db.Model):
-    """Tracks prepaid credit balance and runway alert thresholds per AI provider."""
+    """Tracks balance, currency (USD/INR), application mapping, and runway alerts per billing account."""
     __tablename__ = 'provider_credits'
 
     id = db.Column(db.Integer, primary_key=True)
-    provider_name = db.Column(db.String(60), unique=True, nullable=False, index=True)
+    provider_name = db.Column(db.String(60), nullable=False, index=True)
+    account_name = db.Column(db.String(100), nullable=False, default='Default Account')
+    currency = db.Column(db.String(10), nullable=False, default='USD')
+    usd_to_inr_rate = db.Column(db.Float, nullable=True)
     credit_amount_usd = db.Column(db.Float, nullable=False, default=0.0)
     current_balance_usd = db.Column(db.Float, nullable=True)
     as_of_date = db.Column(db.Date, nullable=False)
@@ -421,6 +424,27 @@ class ProviderCredit(db.Model):
     )
 
     updated_by = db.relationship('User', foreign_keys=[updated_by_id])
+    application_mappings = db.relationship(
+        'ProviderCreditApplication',
+        backref='credit_account',
+        lazy=True,
+        cascade='all, delete-orphan',
+    )
 
     def __repr__(self):
-        return f'<ProviderCredit provider={self.provider_name} balance={self.credit_amount_usd} as_of={self.as_of_date}>'
+        return f'<ProviderCredit id={self.id} provider={self.provider_name} account={self.account_name} currency={self.currency}>'
+
+
+class ProviderCreditApplication(db.Model):
+    """Maps a ProviderCredit billing account to one or more Applications."""
+    __tablename__ = 'provider_credit_applications'
+
+    id = db.Column(db.Integer, primary_key=True)
+    credit_id = db.Column(db.Integer, db.ForeignKey('provider_credits.id', ondelete='CASCADE'), nullable=False, index=True)
+    application_id = db.Column(db.Integer, db.ForeignKey('applications.id', ondelete='CASCADE'), nullable=False, index=True)
+
+    __table_args__ = (
+        db.UniqueConstraint('credit_id', 'application_id', name='uq_provider_credit_app'),
+    )
+
+    application = db.relationship('Application')

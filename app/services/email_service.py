@@ -444,39 +444,43 @@ def send_langfuse_alert_email(data):
 
 
 def send_provider_credit_alert_email(info):
-    """Send a low-balance / runway warning email for a tracked AI provider."""
+    """Send a low-balance / runway warning email for a tracked AI provider billing account."""
     from datetime import datetime, timezone
     from zoneinfo import ZoneInfo
+    from app.services.provider_credit_service import format_currency
 
     provider = info['provider_name']
+    account_name = info.get('account_name') or 'Default Account'
+    currency = info.get('currency', 'USD')
     status = info['status']
-    remaining = info['remaining_usd']
-    initial = info['credit_amount_usd']
-    burn = info['avg_daily_burn']
+    remaining_str = info.get('formatted_remaining') or format_currency(info['remaining_usd'], currency)
+    burn_str = info.get('formatted_burn') or format_currency(info['avg_daily_burn'], currency)
     runway_days = info['runway_days']
     as_of = info['as_of_date']
+    mapped_apps = ', '.join(info.get('mapped_app_names') or []) or 'All Provider Keys'
 
     triggered_at = datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).strftime('%Y-%m-%d %H:%M IST')
     app_base_url = current_app.config.get('APP_BASE_URL', 'http://127.0.0.1:5001').rstrip('/')
 
     runway_label = f"{runway_days} day(s)" if runway_days is not None else "N/A"
-    subject = f"[KMS Credit {status}] {provider}: ${remaining:.2f} remaining ({runway_label} left)"
+    subject = f"[KMS Credit {status}] {provider} ({account_name}): {remaining_str} remaining ({runway_label} left)"
 
     badge_color = '#dc2626' if status in ('Exhausted', 'Critical') else '#d97706'
     html_body = (
         f"<div style='font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;'>"
         f"<div style='background:#0f172a;color:#fff;padding:18px 24px;'>"
-        f"<h2 style='margin:0;font-size:18px;'>Provider Credit Runway Alert</h2>"
-        f"<p style='margin:4px 0 0;font-size:13px;color:#cbd5e1;'>{provider} &bull; {triggered_at}</p>"
+        f"<h2 style='margin:0;font-size:18px;'>Provider Balance Runway Alert</h2>"
+        f"<p style='margin:4px 0 0;font-size:13px;color:#cbd5e1;'>{provider} &mdash; {account_name} &bull; {triggered_at}</p>"
         f"</div>"
         f"<div style='padding:22px 24px;background:#fff;color:#1e293b;'>"
         f"<p style='margin:0 0 16px;'>"
         f"<span style='display:inline-block;padding:4px 10px;border-radius:999px;background:{badge_color};color:#fff;font-size:12px;font-weight:600;'>{status}</span>"
         f"</p>"
         f"<table style='width:100%;border-collapse:collapse;font-size:14px;'>"
-        f"<tr><td style='padding:8px 0;color:#64748b;'>Provider</td><td style='padding:8px 0;font-weight:600;text-align:right;'>{provider}</td></tr>"
-        f"<tr><td style='padding:8px 0;color:#64748b;'>Remaining Balance</td><td style='padding:8px 0;font-weight:700;color:{badge_color};text-align:right;'>${remaining:.4f} / ${initial:.2f}</td></tr>"
-        f"<tr><td style='padding:8px 0;color:#64748b;'>7-Day Avg Burn Rate</td><td style='padding:8px 0;font-weight:600;text-align:right;'>${burn:.4f} / day</td></tr>"
+        f"<tr><td style='padding:8px 0;color:#64748b;'>Provider / Account</td><td style='padding:8px 0;font-weight:600;text-align:right;'>{provider} ({account_name})</td></tr>"
+        f"<tr><td style='padding:8px 0;color:#64748b;'>Applications</td><td style='padding:8px 0;text-align:right;'>{mapped_apps}</td></tr>"
+        f"<tr><td style='padding:8px 0;color:#64748b;'>Remaining Balance</td><td style='padding:8px 0;font-weight:700;color:{badge_color};text-align:right;'>{remaining_str}</td></tr>"
+        f"<tr><td style='padding:8px 0;color:#64748b;'>Avg Burn Rate</td><td style='padding:8px 0;font-weight:600;text-align:right;'>{burn_str} / day</td></tr>"
         f"<tr><td style='padding:8px 0;color:#64748b;'>Estimated Runway</td><td style='padding:8px 0;font-weight:700;text-align:right;'>{runway_label}</td></tr>"
         f"<tr><td style='padding:8px 0;color:#64748b;'>Tracked Since</td><td style='padding:8px 0;text-align:right;'>{as_of}</td></tr>"
         f"</table>"
@@ -488,10 +492,11 @@ def send_provider_credit_alert_email(info):
 
     text_body = (
         f"{subject}\n"
-        f"Provider: {provider}\n"
+        f"Provider: {provider} ({account_name})\n"
+        f"Applications: {mapped_apps}\n"
         f"Status: {status}\n"
-        f"Remaining Balance: ${remaining:.4f} / ${initial:.2f}\n"
-        f"7-Day Avg Burn Rate: ${burn:.4f} / day\n"
+        f"Remaining Balance: {remaining_str}\n"
+        f"Avg Burn Rate: {burn_str} / day\n"
         f"Estimated Runway: {runway_label}\n"
         f"Tracked Since: {as_of}\n"
         f"Dashboard: {app_base_url}/langfuse/dashboard\n"
@@ -501,6 +506,6 @@ def send_provider_credit_alert_email(info):
         subject=subject,
         html_body=html_body,
         text_body=text_body,
-        key_name=provider,
+        key_name=f"{provider} ({account_name})",
         trigger_type='Provider Credit Alert',
     )

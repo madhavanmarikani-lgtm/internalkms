@@ -128,6 +128,30 @@ def ensure_schema_columns():
         if 'current_balance_usd' not in pc_cols:
             db.session.execute(text('ALTER TABLE provider_credits ADD COLUMN current_balance_usd FLOAT'))
             db.session.commit()
+        if 'account_name' not in pc_cols:
+            db.session.execute(text("ALTER TABLE provider_credits ADD COLUMN account_name VARCHAR(100) NOT NULL DEFAULT 'Default Account'"))
+            db.session.commit()
+        if 'currency' not in pc_cols:
+            db.session.execute(text("ALTER TABLE provider_credits ADD COLUMN currency VARCHAR(10) NOT NULL DEFAULT 'USD'"))
+            db.session.commit()
+        if 'usd_to_inr_rate' not in pc_cols:
+            db.session.execute(text('ALTER TABLE provider_credits ADD COLUMN usd_to_inr_rate FLOAT'))
+            db.session.commit()
+        # Drop old unique index on provider_name if present so multiple accounts per provider work
+        for idx in inspector.get_indexes('provider_credits'):
+            if idx.get('unique') and idx.get('column_names') == ['provider_name']:
+                idx_name = idx.get('name')
+                if idx_name:
+                    try:
+                        db.session.execute(text(f'DROP INDEX {idx_name} ON provider_credits'))
+                        db.session.commit()
+                    except Exception:
+                        db.session.rollback()
+                        try:
+                            db.session.execute(text(f'DROP INDEX IF EXISTS {idx_name}'))
+                            db.session.commit()
+                        except Exception:
+                            db.session.rollback()
     if inspector.has_table('langfuse_usage_history'):
         hist_cols = {c['name'] for c in inspector.get_columns('langfuse_usage_history')}
         for col_name, col_def in (

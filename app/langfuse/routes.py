@@ -6,12 +6,12 @@ from flask import Blueprint, Response, current_app, flash, redirect, render_temp
 from flask_login import current_user, login_required
 from app.auth.decorators import admin_required
 from app.extensions import db
-from app.models import APIKeyMetadata, Application, LangfuseAlertLog, LangfuseModelUsage, LangfuseUsageHistory, ProviderCredit, SystemSetting
+from app.models import APIKeyMetadata, Application, LangfuseAlertLog, LangfuseModelUsage, LangfuseUsageHistory, ProviderCredit, ProviderCreditApplication, SystemSetting
 from app.services.audit_service import log_audit
 from app.services.crypto_service import encrypt_value
 from app.services.langfuse_metrics_service import WINDOW_LABELS, format_usd, sync_all_langfuse_keys, sync_key_usage
 from app.services.pdf_service import build_usage_report_pdf
-from app.services.provider_credit_service import calculate_provider_runway, get_all_provider_runways
+from app.services.provider_credit_service import calculate_provider_runway, get_all_provider_runways, get_usd_to_inr_rate
 from app.services.scheduler_service import get_next_langfuse_sync_time
 
 langfuse_bp = Blueprint('langfuse', __name__, url_prefix='/langfuse')
@@ -461,7 +461,17 @@ def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter
             p_entry['synced_keys'] += 1
             p_entry['total_spend'] += sum(float(r.spend or 0.0) for r in daily_rows)
 
-    provider_runways = get_all_provider_runways()
+    live_usd_to_inr = get_usd_to_inr_rate()
+    provider_runways = get_all_provider_runways(live_usd_to_inr=live_usd_to_inr)
+    provider_apps_map = {}
+    for k in all_active_keys:
+        if k.provider and k.application:
+            provider_apps_map.setdefault(k.provider, {})[k.application.id] = k.application.name
+    provider_apps_options = {
+        prov: [{'id': aid, 'name': aname} for aid, aname in sorted(apps_d.items(), key=lambda x: x[1].lower())]
+        for prov, apps_d in provider_apps_map.items()
+    }
+
     provider_summary = []
     for p_entry in provider_agg.values():
         sp = float(p_entry['total_spend'])
@@ -475,7 +485,7 @@ def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter
             'prev_spend': prev_sp,
             'mom_pct': _calc_mom_pct(sp, prev_sp),
             'share_pct': round(pct, 1),
-            'credit': provider_runways.get(p_entry['provider']),
+            'accounts': provider_runways.get(p_entry['provider'], []),
         })
     provider_summary.sort(key=lambda x: x['total_spend'], reverse=True)
 
@@ -575,6 +585,8 @@ def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter
         'current_provider': provider_filter,
         'sync_interval_hours': sync_interval_hours,
         'today_iso': datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).date().isoformat(),
+        'live_usd_to_inr': live_usd_to_inr,
+        'provider_apps_options': provider_apps_options,
     }
 
 
@@ -582,26 +594,36 @@ def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter
 @login_required
 @admin_required
 def save_provider_credit():
+    credit_id_raw = (request.form.get('credit_id') or '').strip()
     provider_name = (request.form.get('provider_name') or '').strip()
+    account_name = (request.form.get('account_name') or 'Default Account').strip()[:100] or 'Default Account'
+    currency = (request.form.get('currency') or 'USD').strip().upper()
+    if currency not in ('USD', 'INR'):
+        currency = 'USD'
     action = (request.form.get('action') or 'save').strip()
+
+    existing = None
+    if credit_id_raw.isdigit():
+        existing = ProviderCredit.query.get(int(credit_id_raw))
+        if existing and not provider_name:
+            provider_name = existing.provider_name
 
     if not provider_name:
         flash('Provider name is required.', 'danger')
         return redirect(url_for('langfuse.dashboard'))
 
-    existing = ProviderCredit.query.filter_by(provider_name=provider_name).first()
-
     if action == 'delete':
         if existing:
+            acc_label = f"{existing.provider_name} ({existing.account_name})"
             db.session.delete(existing)
             log_audit(
                 'Provider Credit Removed',
                 'ProviderCredit',
                 resource_id=existing.id,
-                details=f'Removed credit tracking for provider {provider_name}',
+                details=f'Removed billing account {acc_label}',
             )
             db.session.commit()
-            flash(f'Removed credit tracking for {provider_name}.', 'info')
+            flash(f'Removed billing account {acc_label}.', 'info')
         return redirect(url_for('langfuse.dashboard'))
 
     today_ist = datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).date()
@@ -628,27 +650,32 @@ def save_provider_credit():
             existing.current_balance_usd = new_base
             existing.last_alert_sent_at = None
             existing.updated_by_id = current_user.id
-            new_remaining = calculate_provider_runway(existing, today=today_ist)['remaining_usd']
+            runway_info = calculate_provider_runway(existing, today=today_ist)
+            sym = runway_info['currency_symbol']
+            new_rem_str = runway_info['formatted_remaining']
         else:
             existing = ProviderCredit(
                 provider_name=provider_name,
+                account_name=account_name,
+                currency=currency,
                 credit_amount_usd=topup_amount,
                 current_balance_usd=topup_amount,
                 as_of_date=today_ist,
                 updated_by_id=current_user.id,
             )
             db.session.add(existing)
-            new_remaining = topup_amount
+            sym = '₹' if currency == 'INR' else '$'
+            new_rem_str = f"{sym}{topup_amount:.2f}"
 
         db.session.flush()
         log_audit(
             'Provider Credit Topped Up',
             'ProviderCredit',
             resource_id=existing.id,
-            details=f'Added +${topup_amount:.2f} to {provider_name}; remaining=${new_remaining:.2f}',
+            details=f'Added +{sym}{topup_amount:.2f} to {provider_name} ({existing.account_name}); remaining={new_rem_str}',
         )
         db.session.commit()
-        flash(f'Added +${topup_amount:.2f} to {provider_name}. Remaining balance: ${new_remaining:.2f}.', 'success')
+        flash(f'Added +{sym}{topup_amount:.2f} to {existing.account_name}. Remaining balance: {new_rem_str}.', 'success')
         return redirect(url_for('langfuse.dashboard'))
 
     try:
@@ -658,28 +685,41 @@ def save_provider_credit():
         low_days = int(request.form.get('low_days_threshold') or 7)
         as_of_str = (request.form.get('as_of_date') or '').strip()
         as_of_date = date.fromisoformat(as_of_str) if as_of_str else today_ist
+        raw_fx = (request.form.get('usd_to_inr_rate') or '').strip()
+        custom_fx = float(raw_fx) if (currency == 'INR' and raw_fx) else None
     except (TypeError, ValueError):
         flash('Please enter valid numeric values and a valid As-of Date.', 'danger')
         return redirect(url_for('langfuse.dashboard'))
 
-    if current_balance < 0 or low_balance < 0 or low_days < 0:
-        flash('Balance and alert thresholds cannot be negative.', 'danger')
+    if current_balance < 0 or low_balance < 0 or low_days < 0 or (custom_fx is not None and custom_fx <= 0):
+        flash('Balance, thresholds, and FX rate must be valid non-negative numbers.', 'danger')
         return redirect(url_for('langfuse.dashboard'))
 
     notes = (request.form.get('notes') or '').strip()[:255]
+    selected_app_ids = []
+    for aid_str in request.form.getlist('application_ids'):
+        if aid_str.strip().isdigit():
+            selected_app_ids.append(int(aid_str.strip()))
 
     if existing:
+        existing.account_name = account_name
+        existing.currency = currency
+        existing.usd_to_inr_rate = custom_fx
         existing.credit_amount_usd = current_balance
         existing.current_balance_usd = current_balance
         existing.as_of_date = as_of_date
         existing.low_balance_threshold_usd = low_balance
         existing.low_days_threshold = low_days
         existing.notes = notes
-        existing.last_alert_sent_at = None  # reset alert cooldown when balance is updated
+        existing.last_alert_sent_at = None
         existing.updated_by_id = current_user.id
+        ProviderCreditApplication.query.filter_by(credit_id=existing.id).delete()
     else:
         existing = ProviderCredit(
             provider_name=provider_name,
+            account_name=account_name,
+            currency=currency,
+            usd_to_inr_rate=custom_fx,
             credit_amount_usd=current_balance,
             current_balance_usd=current_balance,
             as_of_date=as_of_date,
@@ -689,16 +729,20 @@ def save_provider_credit():
             updated_by_id=current_user.id,
         )
         db.session.add(existing)
+        db.session.flush()
 
-    db.session.flush()
+    for aid in set(selected_app_ids):
+        db.session.add(ProviderCreditApplication(credit_id=existing.id, application_id=aid))
+
+    sym = '₹' if currency == 'INR' else '$'
     log_audit(
         'Provider Credit Updated',
         'ProviderCredit',
         resource_id=existing.id,
-        details=f'Set {provider_name} balance=${current_balance:.2f} as of {as_of_date}',
+        details=f'Saved {provider_name} ({account_name}): {sym}{current_balance:.2f} {currency} as of {as_of_date}',
     )
     db.session.commit()
-    flash(f'Saved balance (${current_balance:.2f}) for {provider_name}.', 'success')
+    flash(f'Saved {account_name} balance ({sym}{current_balance:.2f} {currency}).', 'success')
     return redirect(url_for('langfuse.dashboard'))
 
 

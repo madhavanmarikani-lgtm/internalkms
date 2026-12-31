@@ -649,99 +649,127 @@ def test_provider_credit_runway_and_alerts(test_client, app):
     login(test_client, 'test_admin', 'AdminPass123')
 
     with app.app_context():
-        app_obj = Application(name='CreditTestApp', owner_team='Platform')
-        db.session.add(app_obj)
+        app_collabr = Application(name='CollabrTest', owner_team='Platform')
+        app_alfred = Application(name='AlfredTest', owner_team='Platform')
+        db.session.add_all([app_collabr, app_alfred])
         db.session.flush()
 
-        key_obj = APIKeyMetadata(
-            name='CreditOpenAIKey',
-            provider='OpenAI',
+        key_collabr = APIKeyMetadata(
+            name='CollabrGeminiKey',
+            provider='Google',
             environment='Production',
             owner_name='Tester',
-            application_id=app_obj.id,
+            application_id=app_collabr.id,
             status='Active',
         )
-        db.session.add(key_obj)
+        key_alfred = APIKeyMetadata(
+            name='AlfredGeminiKey',
+            provider='Google',
+            environment='Production',
+            owner_name='Tester',
+            application_id=app_alfred.id,
+            status='Active',
+        )
+        db.session.add_all([key_collabr, key_alfred])
         db.session.flush()
 
         today = date.today()
-        # 7 days of $2/day spend = $14 total over 7 days -> avg burn $2/day
+        # Collabr spends $2/day, Alfred spends $1/day (last 7 days)
         for i in range(7):
+            d = today - timedelta(days=i)
             db.session.add(LangfuseUsageHistory(
-                key_id=key_obj.id,
-                application_id=app_obj.id,
-                usage_date=today - timedelta(days=i),
-                window='1d',
-                spend=2.0,
-                severity='OK',
+                key_id=key_collabr.id, application_id=app_collabr.id,
+                usage_date=d, window='1d', spend=2.0, severity='OK',
+            ))
+            db.session.add(LangfuseUsageHistory(
+                key_id=key_alfred.id, application_id=app_alfred.id,
+                usage_date=d, window='1d', spend=1.0, severity='OK',
             ))
         db.session.commit()
+        collabr_id = app_collabr.id
+        alfred_id = app_alfred.id
 
-        as_of = (today - timedelta(days=4)).isoformat()  # 5 days * $2 = $10 spent since as_of
+    with patch('app.services.provider_credit_service._fetch_live_usd_to_inr', return_value=85.0):
+        as_of = (today - timedelta(days=4)).isoformat()  # 5 days
+        # Account 1: Collabr Gemini in USD ($20 - 5*$2 = $10 left, $2/day -> 5d left)
         resp = test_client.post('/langfuse/provider-credit', data={
-            'provider_name': 'OpenAI',
-            'credit_amount_usd': '20.00',
+            'provider_name': 'Google',
+            'account_name': 'Collabr Gemini',
+            'currency': 'USD',
+            'application_ids': [str(collabr_id)],
+            'current_balance_usd': '20.00',
             'as_of_date': as_of,
             'low_balance_threshold_usd': '5.00',
             'low_days_threshold': '7',
-            'notes': 'Topped up $20',
             'action': 'save',
         }, follow_redirects=True)
         assert resp.status_code == 200
-        assert b'Saved balance' in resp.data
+        assert b'Saved Collabr Gemini balance' in resp.data
 
-        pc = ProviderCredit.query.filter_by(provider_name='OpenAI').first()
-        assert pc is not None
-        info = calculate_provider_runway(pc, today=today)
-        assert abs(info['remaining_usd'] - 10.0) < 1e-6
-        assert abs(info['avg_daily_burn'] - 2.0) < 1e-6
-        assert info['runway_days'] == 5
-        assert info['status'] == 'Low'
+        # Account 2: Alfred Gemini in INR (₹1000 - 5*$1*85 = ₹575 left, ₹85/day)
+        resp_inr = test_client.post('/langfuse/provider-credit', data={
+            'provider_name': 'Google',
+            'account_name': 'Alfred Gemini',
+            'currency': 'INR',
+            'usd_to_inr_rate': '85.0',
+            'application_ids': [str(alfred_id)],
+            'current_balance_usd': '1000.00',
+            'as_of_date': as_of,
+            'low_balance_threshold_usd': '200.00',
+            'low_days_threshold': '7',
+            'action': 'save',
+        }, follow_redirects=True)
+        assert resp_inr.status_code == 200
+        assert b'Alfred Gemini' in resp_inr.data
 
-        with patch('app.services.email_service.send_provider_credit_alert_email', return_value=(True, 'Sent')) as mock_mail:
-            sent_1 = check_and_send_low_credit_alerts(cooldown_hours=24, today=today)
-            sent_2 = check_and_send_low_credit_alerts(cooldown_hours=24, today=today)
-            assert sent_1 == 1
-            assert sent_2 == 0
-            assert mock_mail.call_count == 1
+        with app.app_context():
+            pc_usd = ProviderCredit.query.filter_by(account_name='Collabr Gemini').first()
+            pc_inr = ProviderCredit.query.filter_by(account_name='Alfred Gemini').first()
+            assert pc_usd is not None and pc_inr is not None
 
-    dash = test_client.get('/langfuse/dashboard')
-    assert dash.status_code == 200
-    assert b'~5d left' in dash.data
+            info_usd = calculate_provider_runway(pc_usd, today=today, live_usd_to_inr=85.0)
+            assert abs(info_usd['remaining_usd'] - 10.0) < 1e-6
+            assert info_usd['runway_days'] == 5
+            assert info_usd['status'] == 'Low'
 
-    # Also verify explicit current_balance_usd and Quick Top-Up (+$10)
-    resp2 = test_client.post('/langfuse/provider-credit', data={
-        'provider_name': 'OpenAI',
-        'current_balance_usd': '18.72',
-        'as_of_date': today.isoformat(),
-        'low_balance_threshold_usd': '5.00',
-        'low_days_threshold': '7',
-        'notes': 'Synced from billing UI',
-        'action': 'save',
-    }, follow_redirects=True)
-    assert resp2.status_code == 200
-    with app.app_context():
-        pc2 = ProviderCredit.query.filter_by(provider_name='OpenAI').first()
-        info2 = calculate_provider_runway(pc2, today=today)
-        # Today has $2 spend deducted from $18.72 -> $16.72 remaining
-        assert abs(info2['remaining_usd'] - 16.72) < 1e-6
+            info_inr = calculate_provider_runway(pc_inr, today=today, live_usd_to_inr=85.0)
+            assert info_inr['currency'] == 'INR'
+            assert abs(info_inr['remaining_usd'] - 575.0) < 1e-6
+            assert abs(info_inr['avg_daily_burn'] - 85.0) < 1e-6
+            assert info_inr['runway_days'] == 6
 
-    resp3 = test_client.post('/langfuse/provider-credit', data={
-        'provider_name': 'OpenAI',
-        'topup_amount_usd': '10.00',
-        'action': 'topup',
-    }, follow_redirects=True)
-    assert resp3.status_code == 200
-    assert b'Added +$10.00' in resp3.data
-    with app.app_context():
-        pc3 = ProviderCredit.query.filter_by(provider_name='OpenAI').first()
-        info3 = calculate_provider_runway(pc3, today=today)
-        assert abs(info3['remaining_usd'] - 26.72) < 1e-6
+            with patch('app.services.email_service.send_provider_credit_alert_email', return_value=(True, 'Sent')) as mock_mail:
+                sent_1 = check_and_send_low_credit_alerts(cooldown_hours=24, today=today)
+                sent_2 = check_and_send_low_credit_alerts(cooldown_hours=24, today=today)
+                assert sent_1 == 2
+                assert sent_2 == 0
+                assert mock_mail.call_count == 2
 
-    del_resp = test_client.post('/langfuse/provider-credit', data={
-        'provider_name': 'OpenAI',
-        'action': 'delete',
-    }, follow_redirects=True)
-    assert del_resp.status_code == 200
-    with app.app_context():
-        assert ProviderCredit.query.filter_by(provider_name='OpenAI').first() is None
+            pc_usd_id = pc_usd.id
+            pc_inr_id = pc_inr.id
+
+        # Quick top-up +$10 on Collabr Gemini
+        topup_resp = test_client.post('/langfuse/provider-credit', data={
+            'credit_id': str(pc_usd_id),
+            'provider_name': 'Google',
+            'topup_amount_usd': '10.00',
+            'action': 'topup',
+        }, follow_redirects=True)
+        assert topup_resp.status_code == 200
+        assert b'Added +$10.00' in topup_resp.data
+
+        dash = test_client.get('/langfuse/dashboard')
+        assert dash.status_code == 200
+        assert b'Collabr Gemini' in dash.data
+        assert b'Alfred Gemini' in dash.data
+
+        # Delete both accounts
+        for cid in (pc_usd_id, pc_inr_id):
+            del_resp = test_client.post('/langfuse/provider-credit', data={
+                'credit_id': str(cid),
+                'action': 'delete',
+            }, follow_redirects=True)
+            assert del_resp.status_code == 200
+
+        with app.app_context():
+            assert ProviderCredit.query.filter_by(provider_name='Google').count() == 0
