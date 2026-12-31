@@ -1,5 +1,6 @@
 import atexit
 import os
+import sys
 from zoneinfo import ZoneInfo
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -86,8 +87,9 @@ def init_scheduler(app):
     if app.config.get('TESTING'):
         return None
 
-    # Prevent duplicate scheduler when Flask debug reloader spawns parent + child processes
-    if app.debug and os.environ.get('WERKZEUG_RUN_MAIN') != 'true':
+    # Prevent duplicate scheduler ONLY when Flask's dev reloader spawns parent + child processes
+    is_gunicorn = bool(sys.argv and 'gunicorn' in sys.argv[0].lower())
+    if not is_gunicorn and app.debug and os.environ.get('WERKZEUG_RUN_MAIN') != 'true':
         return None
 
     if _scheduler is not None and _scheduler.running:
