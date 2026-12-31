@@ -397,3 +397,29 @@ class LangfuseModelUsage(db.Model):
 
     def __repr__(self):
         return f'<LangfuseModelUsage key={self.key_id} date={self.usage_date} model={self.model_name} spend={self.spend}>'
+
+
+class ProviderCredit(db.Model):
+    """Tracks prepaid credit balance and runway alert thresholds per AI provider."""
+    __tablename__ = 'provider_credits'
+
+    id = db.Column(db.Integer, primary_key=True)
+    provider_name = db.Column(db.String(60), unique=True, nullable=False, index=True)
+    credit_amount_usd = db.Column(db.Float, nullable=False, default=0.0)
+    as_of_date = db.Column(db.Date, nullable=False)
+    low_balance_threshold_usd = db.Column(db.Float, nullable=False, default=5.0)
+    low_days_threshold = db.Column(db.Integer, nullable=False, default=7)
+    last_alert_sent_at = db.Column(db.DateTime, nullable=True)
+    notes = db.Column(db.String(255), nullable=True)
+    updated_by_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    updated_at = db.Column(
+        db.DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    updated_by = db.relationship('User', foreign_keys=[updated_by_id])
+
+    def __repr__(self):
+        return f'<ProviderCredit provider={self.provider_name} balance={self.credit_amount_usd} as_of={self.as_of_date}>'

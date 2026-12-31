@@ -6,11 +6,12 @@ from flask import Blueprint, Response, current_app, flash, redirect, render_temp
 from flask_login import current_user, login_required
 from app.auth.decorators import admin_required
 from app.extensions import db
-from app.models import APIKeyMetadata, Application, LangfuseAlertLog, LangfuseModelUsage, LangfuseUsageHistory, SystemSetting
+from app.models import APIKeyMetadata, Application, LangfuseAlertLog, LangfuseModelUsage, LangfuseUsageHistory, ProviderCredit, SystemSetting
 from app.services.audit_service import log_audit
 from app.services.crypto_service import encrypt_value
 from app.services.langfuse_metrics_service import WINDOW_LABELS, format_usd, sync_all_langfuse_keys, sync_key_usage
 from app.services.pdf_service import build_usage_report_pdf
+from app.services.provider_credit_service import get_all_provider_runways
 from app.services.scheduler_service import get_next_langfuse_sync_time
 
 langfuse_bp = Blueprint('langfuse', __name__, url_prefix='/langfuse')
@@ -460,6 +461,7 @@ def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter
             p_entry['synced_keys'] += 1
             p_entry['total_spend'] += sum(float(r.spend or 0.0) for r in daily_rows)
 
+    provider_runways = get_all_provider_runways()
     provider_summary = []
     for p_entry in provider_agg.values():
         sp = float(p_entry['total_spend'])
@@ -473,6 +475,7 @@ def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter
             'prev_spend': prev_sp,
             'mom_pct': _calc_mom_pct(sp, prev_sp),
             'share_pct': round(pct, 1),
+            'credit': provider_runways.get(p_entry['provider']),
         })
     provider_summary.sort(key=lambda x: x['total_spend'], reverse=True)
 
@@ -571,7 +574,82 @@ def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter
         'current_app': app_filter,
         'current_provider': provider_filter,
         'sync_interval_hours': sync_interval_hours,
+        'today_iso': datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).date().isoformat(),
     }
+
+
+@langfuse_bp.route('/provider-credit', methods=['POST'])
+@login_required
+@admin_required
+def save_provider_credit():
+    provider_name = (request.form.get('provider_name') or '').strip()
+    action = (request.form.get('action') or 'save').strip()
+
+    if not provider_name:
+        flash('Provider name is required.', 'danger')
+        return redirect(url_for('langfuse.dashboard'))
+
+    existing = ProviderCredit.query.filter_by(provider_name=provider_name).first()
+
+    if action == 'delete':
+        if existing:
+            db.session.delete(existing)
+            log_audit(
+                'Provider Credit Removed',
+                'ProviderCredit',
+                resource_id=existing.id,
+                details=f'Removed credit tracking for provider {provider_name}',
+            )
+            db.session.commit()
+            flash(f'Removed credit tracking for {provider_name}.', 'info')
+        return redirect(url_for('langfuse.dashboard'))
+
+    try:
+        credit_amount = float(request.form.get('credit_amount_usd') or 0.0)
+        low_balance = float(request.form.get('low_balance_threshold_usd') or 5.0)
+        low_days = int(request.form.get('low_days_threshold') or 7)
+        as_of_str = (request.form.get('as_of_date') or '').strip()
+        as_of_date = date.fromisoformat(as_of_str) if as_of_str else datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).date()
+    except (TypeError, ValueError):
+        flash('Please enter valid numeric values and a valid As-of Date.', 'danger')
+        return redirect(url_for('langfuse.dashboard'))
+
+    if credit_amount < 0 or low_balance < 0 or low_days < 0:
+        flash('Credit balance and alert thresholds cannot be negative.', 'danger')
+        return redirect(url_for('langfuse.dashboard'))
+
+    notes = (request.form.get('notes') or '').strip()[:255]
+
+    if existing:
+        existing.credit_amount_usd = credit_amount
+        existing.as_of_date = as_of_date
+        existing.low_balance_threshold_usd = low_balance
+        existing.low_days_threshold = low_days
+        existing.notes = notes
+        existing.last_alert_sent_at = None  # reset alert cooldown when balance is updated
+        existing.updated_by_id = current_user.id
+    else:
+        existing = ProviderCredit(
+            provider_name=provider_name,
+            credit_amount_usd=credit_amount,
+            as_of_date=as_of_date,
+            low_balance_threshold_usd=low_balance,
+            low_days_threshold=low_days,
+            notes=notes,
+            updated_by_id=current_user.id,
+        )
+        db.session.add(existing)
+
+    db.session.flush()
+    log_audit(
+        'Provider Credit Updated',
+        'ProviderCredit',
+        resource_id=existing.id,
+        details=f'Set {provider_name} credit=${credit_amount:.2f} as of {as_of_date} (warn <= ${low_balance:.2f} or <= {low_days}d)',
+    )
+    db.session.commit()
+    flash(f'Saved credit balance (${credit_amount:.2f}) for {provider_name}.', 'success')
+    return redirect(url_for('langfuse.dashboard'))
 
 
 @langfuse_bp.route('/dashboard', methods=['GET'])

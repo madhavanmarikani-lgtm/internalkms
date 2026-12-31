@@ -734,4 +734,9 @@ def sync_all_langfuse_keys():
                 failed += 1
                 logger.warning(f"Langfuse sync failed for key '{key_obj.name}' ({key_obj.environment}): {result}")
     logger.info(f"Langfuse batch sync summary: synced={synced}, failed={failed}")
+    try:
+        from app.services.provider_credit_service import check_and_send_low_credit_alerts
+        check_and_send_low_credit_alerts()
+    except Exception:
+        logger.exception("Error checking provider credit alerts after Langfuse sync")
     return synced

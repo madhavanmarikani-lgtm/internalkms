@@ -635,3 +635,84 @@ def test_langfuse_model_token_latency_sync_and_dashboard(test_client, app):
     assert dash.status_code == 200
     assert b'Top Models by Spend' in dash.data
     assert b'gpt-4o' in dash.data
+
+
+def test_provider_credit_runway_and_alerts(test_client, app):
+    from datetime import date, timedelta
+    from unittest.mock import patch
+    from app.models import APIKeyMetadata, Application, LangfuseUsageHistory, ProviderCredit
+    from app.services.provider_credit_service import (
+        calculate_provider_runway,
+        check_and_send_low_credit_alerts,
+    )
+
+    login(test_client, 'test_admin', 'AdminPass123')
+
+    with app.app_context():
+        app_obj = Application(name='CreditTestApp', owner_team='Platform')
+        db.session.add(app_obj)
+        db.session.flush()
+
+        key_obj = APIKeyMetadata(
+            name='CreditOpenAIKey',
+            provider='OpenAI',
+            environment='Production',
+            owner_name='Tester',
+            application_id=app_obj.id,
+            status='Active',
+        )
+        db.session.add(key_obj)
+        db.session.flush()
+
+        today = date.today()
+        # 7 days of $2/day spend = $14 total over 7 days -> avg burn $2/day
+        for i in range(7):
+            db.session.add(LangfuseUsageHistory(
+                key_id=key_obj.id,
+                application_id=app_obj.id,
+                usage_date=today - timedelta(days=i),
+                window='1d',
+                spend=2.0,
+                severity='OK',
+            ))
+        db.session.commit()
+
+        as_of = (today - timedelta(days=4)).isoformat()  # 5 days * $2 = $10 spent since as_of
+        resp = test_client.post('/langfuse/provider-credit', data={
+            'provider_name': 'OpenAI',
+            'credit_amount_usd': '20.00',
+            'as_of_date': as_of,
+            'low_balance_threshold_usd': '5.00',
+            'low_days_threshold': '7',
+            'notes': 'Topped up $20',
+            'action': 'save',
+        }, follow_redirects=True)
+        assert resp.status_code == 200
+        assert b'Saved credit balance' in resp.data
+
+        pc = ProviderCredit.query.filter_by(provider_name='OpenAI').first()
+        assert pc is not None
+        info = calculate_provider_runway(pc, today=today)
+        assert abs(info['remaining_usd'] - 10.0) < 1e-6
+        assert abs(info['avg_daily_burn'] - 2.0) < 1e-6
+        assert info['runway_days'] == 5
+        assert info['status'] == 'Low'
+
+        with patch('app.services.email_service.send_provider_credit_alert_email', return_value=(True, 'Sent')) as mock_mail:
+            sent_1 = check_and_send_low_credit_alerts(cooldown_hours=24, today=today)
+            sent_2 = check_and_send_low_credit_alerts(cooldown_hours=24, today=today)
+            assert sent_1 == 1
+            assert sent_2 == 0
+            assert mock_mail.call_count == 1
+
+    dash = test_client.get('/langfuse/dashboard')
+    assert dash.status_code == 200
+    assert b'~5d left' in dash.data
+
+    del_resp = test_client.post('/langfuse/provider-credit', data={
+        'provider_name': 'OpenAI',
+        'action': 'delete',
+    }, follow_redirects=True)
+    assert del_resp.status_code == 200
+    with app.app_context():
+        assert ProviderCredit.query.filter_by(provider_name='OpenAI').first() is None
