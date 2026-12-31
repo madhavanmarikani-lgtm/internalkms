@@ -255,10 +255,19 @@
       </h6>
       <div class="text-muted small">Track live remaining credits per provider &amp; application group</div>
     </div>
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
       <span class="badge bg-light text-dark border font-monospace px-2 py-2" style="font-size: 0.78rem;" title="Cached live USD to INR exchange rate">
         1 USD = ₹{{ '%.2f'|format(live_usd_to_inr) }}
       </span>
+      <button
+        type="button"
+        class="btn btn-sm btn-outline-dark d-inline-flex align-items-center gap-1"
+        data-bs-toggle="modal"
+        data-bs-target="#shareBalanceModal"
+      >
+        <i data-lucide="image" style="width: 14px; height: 14px;"></i>
+        <span>Share Report</span>
+      </button>
       {% if current_user.is_admin and available_providers %}
       <button
         type="button"
@@ -1014,4 +1023,368 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 </div>
 {% endif %}
+
+<!-- Share Consolidated Balance Report Modal -->
+<div class="modal fade" id="shareBalanceModal" tabindex="-1" aria-labelledby="shareBalanceModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold d-flex align-items-center gap-2" id="shareBalanceModalLabel">
+          <i data-lucide="image" class="text-primary"></i>
+          <span>Consolidated API Credits — Balance Report</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-lg-5">
+            <div class="mb-3">
+              <label for="srReportTitle" class="form-label small fw-semibold">Report Title</label>
+              <input type="text" class="form-control form-control-sm" id="srReportTitle" value="AI API Credits — Balance Report">
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <label class="form-label small fw-semibold mb-0">Select Accounts to Include</label>
+              <div class="d-flex gap-2">
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="srSelectAll">Select all</button>
+                <span class="text-muted">·</span>
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-secondary" id="srClearAll">Clear</button>
+              </div>
+            </div>
+
+            <div id="srAccountsList" class="border rounded-3 p-2 bg-light-subtle mb-3" style="max-height: 260px; overflow-y: auto;">
+              {% set sr_ns = namespace(count=0) %}
+              {% for ps in provider_summary %}
+                {% for acc in ps.accounts %}
+                {% set sr_ns.count = sr_ns.count + 1 %}
+                <label class="d-flex align-items-center justify-content-between p-2 rounded hover-bg-light border-bottom" style="cursor: pointer;">
+                  <div class="d-flex align-items-center gap-2">
+                    <input
+                      class="form-check-input sr-account-check mt-0"
+                      type="checkbox"
+                      checked
+                      data-provider="{{ ps.provider }}"
+                      data-account="{{ acc.account_name }}"
+                      data-currency="{{ acc.currency }}"
+                      data-balance="{{ acc.formatted_remaining }}"
+                      data-status="{{ acc.status }}"
+                      data-apps="{{ acc.mapped_app_names | join(', ') if acc.mapped_app_names else ('All ' ~ ps.provider ~ ' apps') }}"
+                    >
+                    <div>
+                      <div class="small fw-semibold text-dark">{{ acc.account_name }}</div>
+                      <div class="text-muted" style="font-size: 0.72rem;">{{ ps.provider }} · {{ acc.currency }}</div>
+                    </div>
+                  </div>
+                  <span class="font-monospace small fw-bold text-dark">{{ acc.formatted_remaining }}</span>
+                </label>
+                {% endfor %}
+              {% endfor %}
+              {% if elevenlabs_info.has_data %}
+              {% set sr_ns.count = sr_ns.count + 1 %}
+              <label class="d-flex align-items-center justify-content-between p-2 rounded hover-bg-light" style="cursor: pointer;">
+                <div class="d-flex align-items-center gap-2">
+                  <input
+                    class="form-check-input sr-account-check mt-0"
+                    type="checkbox"
+                    checked
+                    data-provider="ElevenLabs"
+                    data-account="ElevenLabs Widget"
+                    data-currency="CREDITS"
+                    data-balance="{{ '{:,}'.format(elevenlabs_info.remaining_characters) }} credits"
+                    data-status="{{ elevenlabs_info.health_status }}"
+                    data-apps="{{ elevenlabs_info.tier }} Plan ({{ elevenlabs_info.remaining_pct }}% left)"
+                  >
+                  <div>
+                    <div class="small fw-semibold text-dark">ElevenLabs Widget</div>
+                    <div class="text-muted" style="font-size: 0.72rem;">ElevenLabs · {{ elevenlabs_info.tier }}</div>
+                  </div>
+                </div>
+                <span class="font-monospace small fw-bold text-dark">{{ '{:,}'.format(elevenlabs_info.remaining_characters) }}</span>
+              </label>
+              {% endif %}
+              {% if sr_ns.count == 0 %}
+              <div class="text-center text-muted small py-3">No billing accounts available yet.</div>
+              {% endif %}
+            </div>
+
+            <div class="d-flex flex-wrap gap-3">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="srShowApps" checked>
+                <label class="form-check-label small" for="srShowApps">Show Mapped Apps</label>
+              </div>
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="srShowTimestamp" checked>
+                <label class="form-check-label small" for="srShowTimestamp">Show Timestamp</label>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-lg-7">
+            <div class="border rounded-3 p-2 bg-light text-center">
+              <canvas id="srPreviewCanvas" class="img-fluid rounded-2 shadow-sm" style="max-height: 460px;"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer flex-wrap justify-content-between gap-2">
+        <span class="text-muted small" id="srStatusMsg">Ready to copy or download PNG for WhatsApp.</span>
+        <div class="d-flex flex-wrap gap-2 ms-auto">
+          <button type="button" class="btn btn-sm btn-light border d-inline-flex align-items-center gap-1" id="srCopyTextBtn">
+            <i data-lucide="file-text" style="width: 14px; height: 14px;"></i>
+            <span>Copy Text</span>
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" id="srDownloadPngBtn">
+            <i data-lucide="download" style="width: 14px; height: 14px;"></i>
+            <span>Download PNG</span>
+          </button>
+          <button type="button" class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1" id="srCopyImgBtn">
+            <i data-lucide="copy" style="width: 14px; height: 14px;"></i>
+            <span>Copy Image</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const shareModal = document.getElementById('shareBalanceModal');
+  const canvas = document.getElementById('srPreviewCanvas');
+  if (!shareModal || !canvas) return;
+
+  const dciLogo = new Image();
+  dciLogo.crossOrigin = 'anonymous';
+  let logoLoaded = false;
+  dciLogo.onload = () => {
+    logoLoaded = true;
+    renderBalanceReportCanvas();
+  };
+  dciLogo.src = "{{ url_for('static', filename='images/dci-logo.png') }}";
+
+  const PROVIDER_COLORS = {
+    'OpenAI': '#10B981',
+    'Google': '#3B82F6',
+    'Claude': '#F59E0B',
+    'Fal AI': '#8B5CF6',
+    'ElevenLabs': '#6366F1'
+  };
+
+  function getSelectedAccounts() {
+    return Array.from(document.querySelectorAll('.sr-account-check:checked')).map(cb => ({
+      provider: cb.dataset.provider || '',
+      account: cb.dataset.account || '',
+      currency: cb.dataset.currency || 'USD',
+      balance: cb.dataset.balance || '',
+      status: cb.dataset.status || 'Healthy',
+      apps: cb.dataset.apps || ''
+    }));
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function renderBalanceReportCanvas() {
+    const items = getSelectedAccounts();
+    const showApps = document.getElementById('srShowApps').checked;
+    const showTs = document.getElementById('srShowTimestamp').checked;
+    const title = (document.getElementById('srReportTitle').value || 'AI API Credits — Balance Report').trim();
+
+    const W = 760;
+    const headerH = 108;
+    const padX = 28;
+    const topGap = 20;
+    const rowH = showApps ? 78 : 62;
+    const rowGap = 12;
+    const footerH = 44;
+    const contentH = items.length > 0 ? (items.length * rowH + (items.length - 1) * rowGap) : 80;
+    const H = headerH + topGap + contentH + 22 + footerH;
+
+    const dpr = 2;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    canvas.style.width = '100%';
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+
+    // Background
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(0, 0, W, H);
+
+    // Navy Header Banner
+    const grad = ctx.createLinearGradient(0, 0, W, headerH);
+    grad.addColorStop(0, '#0F172A');
+    grad.addColorStop(1, '#1E293B');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, headerH);
+
+    // Orange-blue accent line under header
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(0, headerH - 4, W * 0.25, 4);
+    ctx.fillStyle = '#2563EB';
+    ctx.fillRect(W * 0.25, headerH - 4, W * 0.75, 4);
+
+    // DCI Logo Pill
+    if (logoLoaded) {
+      drawRoundedRect(ctx, padX, 24, 96, 52, 12);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      const aspect = dciLogo.width / (dciLogo.height || 1);
+      const lh = 30;
+      const lw = lh * aspect;
+      ctx.drawImage(dciLogo, padX + (96 - lw) / 2, 24 + (52 - lh) / 2, lw, lh);
+    }
+
+    // Header Title & Subtitle
+    const textStartX = logoLoaded ? padX + 114 : padX;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 22px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif';
+    ctx.fillText(title, textStartX, 47);
+
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = '500 13px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif';
+    const nowStr = new Date().toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    });
+    const subText = showTs ? `Updated: ${nowStr} IST  ·  ${items.length} Account(s)` : `${items.length} Active Billing Account(s)`;
+    ctx.fillText(subText, textStartX, 71);
+
+    // Rows
+    let curY = headerH + topGap;
+    if (items.length === 0) {
+      ctx.fillStyle = '#64748B';
+      ctx.font = '500 15px Inter, Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Select at least one billing account on the left.', W / 2, curY + 42);
+      ctx.textAlign = 'left';
+    } else {
+      items.forEach((item) => {
+        const cardW = W - padX * 2;
+        drawRoundedRect(ctx, padX, curY, cardW, rowH, 12);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.stroke();
+
+        // Left colored accent bar
+        const accentColor = PROVIDER_COLORS[item.provider] || '#2563EB';
+        ctx.save();
+        drawRoundedRect(ctx, padX, curY, 6, rowH, 3);
+        ctx.fillStyle = accentColor;
+        ctx.fill();
+        ctx.restore();
+
+        // Account name & provider
+        ctx.fillStyle = '#0F172A';
+        ctx.font = '700 16px Inter, Segoe UI, sans-serif';
+        ctx.fillText(item.account, padX + 20, curY + (showApps ? 28 : 27));
+
+        ctx.fillStyle = '#64748B';
+        ctx.font = '500 12px Inter, Segoe UI, sans-serif';
+        ctx.fillText(`${item.provider}  ·  ${item.currency}`, padX + 20, curY + (showApps ? 46 : 45));
+
+        if (showApps && item.apps) {
+          ctx.fillStyle = '#475569';
+          ctx.font = '400 12px Inter, Segoe UI, sans-serif';
+          const maxApps = item.apps.length > 52 ? item.apps.slice(0, 49) + '...' : item.apps;
+          ctx.fillText(`Apps: ${maxApps}`, padX + 20, curY + 64);
+        }
+
+        // Balance on right
+        ctx.textAlign = 'right';
+        ctx.fillStyle = item.status === 'Exhausted' || item.status === 'Critical'
+          ? '#DC2626'
+          : (item.status === 'Low' ? '#D97706' : '#16A34A');
+        ctx.font = '700 22px Consolas, Menlo, monospace';
+        ctx.fillText(item.balance, padX + cardW - 18, curY + (showApps ? 34 : 30));
+
+        // Status pill text
+        ctx.fillStyle = '#64748B';
+        ctx.font = '600 11px Inter, Segoe UI, sans-serif';
+        ctx.fillText(`Remaining · ${item.status}`, padX + cardW - 18, curY + (showApps ? 54 : 48));
+        ctx.textAlign = 'left';
+
+        curY += rowH + rowGap;
+      });
+    }
+
+    // Footer
+    const footY = H - 16;
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = '500 11.5px Inter, Segoe UI, sans-serif';
+    ctx.fillText('Generated by DCI AI Key Manager', padX, footY);
+    const hasInr = items.some(i => i.currency === 'INR');
+    if (hasInr) {
+      ctx.textAlign = 'right';
+      ctx.fillText("1 USD = ₹{{ '%.2f'|format(live_usd_to_inr) }}", W - padX, footY);
+      ctx.textAlign = 'left';
+    }
+  }
+
+  shareModal.addEventListener('shown.bs.modal', renderBalanceReportCanvas);
+  document.getElementById('srReportTitle').addEventListener('input', renderBalanceReportCanvas);
+  document.getElementById('srShowApps').addEventListener('change', renderBalanceReportCanvas);
+  document.getElementById('srShowTimestamp').addEventListener('change', renderBalanceReportCanvas);
+  document.querySelectorAll('.sr-account-check').forEach(cb => cb.addEventListener('change', renderBalanceReportCanvas));
+
+  document.getElementById('srSelectAll').addEventListener('click', () => {
+    document.querySelectorAll('.sr-account-check').forEach(cb => { cb.checked = true; });
+    renderBalanceReportCanvas();
+  });
+  document.getElementById('srClearAll').addEventListener('click', () => {
+    document.querySelectorAll('.sr-account-check').forEach(cb => { cb.checked = false; });
+    renderBalanceReportCanvas();
+  });
+
+  document.getElementById('srDownloadPngBtn').addEventListener('click', () => {
+    const link = document.createElement('a');
+    link.download = `dci-api-credits-{{ today_iso }}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    document.getElementById('srStatusMsg').textContent = 'Downloaded PNG image!';
+  });
+
+  document.getElementById('srCopyImgBtn').addEventListener('click', () => {
+    const statusEl = document.getElementById('srStatusMsg');
+    if (!navigator.clipboard || !window.ClipboardItem) {
+      statusEl.textContent = 'Clipboard image copy requires HTTPS — please use Download PNG.';
+      return;
+    }
+    canvas.toBlob(async (blob) => {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        statusEl.textContent = 'Copied image to clipboard! Paste (Ctrl+V) in WhatsApp.';
+      } catch (err) {
+        statusEl.textContent = 'Clipboard copy blocked by browser — please use Download PNG.';
+      }
+    }, 'image/png');
+  });
+
+  document.getElementById('srCopyTextBtn').addEventListener('click', async () => {
+    const items = getSelectedAccounts();
+    const lines = items.map(i => `${i.account}: ${i.balance}`);
+    const text = `${document.getElementById('srReportTitle').value}\n` + lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      document.getElementById('srStatusMsg').textContent = 'Copied text summary to clipboard!';
+    } catch (err) {
+      document.getElementById('srStatusMsg').textContent = 'Could not copy text.';
+    }
+  });
+});
+</script>
 {% endblock %}
