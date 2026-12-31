@@ -1,9 +1,12 @@
 import atexit
+import logging
 import os
 import sys
 from zoneinfo import ZoneInfo
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
+
+logger = logging.getLogger('internalapikms.scheduler')
 
 _scheduler = None
 _shutdown_registered = False
@@ -74,6 +77,7 @@ def reschedule_langfuse_sync(hours: int):
                 'hourly_langfuse_spend_sync',
                 trigger=_build_langfuse_sync_trigger(safe_hours),
             )
+            logger.info(f"Rescheduled Langfuse auto-sync interval to every {safe_hours} hour(s)")
     return safe_hours
 
 
@@ -96,14 +100,24 @@ def init_scheduler(app):
         return _scheduler
 
     def _daily_job():
-        with app.app_context():
-            from app.services.expiry_service import send_daily_expiry_reminders
-            send_daily_expiry_reminders()
+        logger.info("Running scheduled job: daily_1030am_ist_expiry_reminder")
+        try:
+            with app.app_context():
+                from app.services.expiry_service import send_daily_expiry_reminders
+                sent = send_daily_expiry_reminders()
+                logger.info(f"Completed daily_1030am_ist_expiry_reminder (emails_sent={sent})")
+        except Exception:
+            logger.exception("Error in daily_1030am_ist_expiry_reminder")
 
     def _langfuse_sync_job():
-        with app.app_context():
-            from app.services.langfuse_metrics_service import sync_all_langfuse_keys
-            sync_all_langfuse_keys()
+        logger.info("Running scheduled job: langfuse_spend_sync")
+        try:
+            with app.app_context():
+                from app.services.langfuse_metrics_service import sync_all_langfuse_keys
+                synced = sync_all_langfuse_keys()
+                logger.info(f"Completed langfuse_spend_sync (keys_synced={synced})")
+        except Exception:
+            logger.exception("Error in langfuse_spend_sync")
 
     sync_hours = 4
     with app.app_context():
@@ -129,6 +143,8 @@ def init_scheduler(app):
         replace_existing=True
     )
     _scheduler.start()
+    jobs_info = ', '.join(f"{j.id}={j.next_run_time}" for j in _scheduler.get_jobs())
+    logger.info(f"APScheduler started (sync_interval={sync_hours}h): {jobs_info}")
     if not _shutdown_registered:
         atexit.register(_shutdown_scheduler)
         _shutdown_registered = True

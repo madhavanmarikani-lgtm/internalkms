@@ -1,10 +1,13 @@
 import base64
 import json
+import logging
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+
+logger = logging.getLogger('internalapikms.scheduler')
 
 def format_usd(value) -> str:
     """Format a USD float accurately without rounding away significant decimals (min 2 decimal places)."""
@@ -399,9 +402,14 @@ def sync_all_langfuse_keys():
     keys = APIKeyMetadata.query.filter(APIKeyMetadata.status != 'Revoked').all()
     metrics_cache = {}
     synced = 0
+    failed = 0
     for key_obj in keys:
         if key_obj.langfuse_public_key and key_obj.langfuse_secret_key:
-            ok, _ = sync_key_usage(key_obj, metrics_cache=metrics_cache)
+            ok, result = sync_key_usage(key_obj, metrics_cache=metrics_cache)
             if ok:
                 synced += 1
+            else:
+                failed += 1
+                logger.warning(f"Langfuse sync failed for key '{key_obj.name}' ({key_obj.environment}): {result}")
+    logger.info(f"Langfuse batch sync summary: synced={synced}, failed={failed}")
     return synced

@@ -17,6 +17,7 @@ htmlcov/
 
 # Local SQLite databases & instance data
 instance/
+logs/
 *.db
 *.sqlite
 *.sqlite3

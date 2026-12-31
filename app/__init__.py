@@ -1,7 +1,55 @@
+import logging
 import os
+from datetime import datetime
+from logging.handlers import RotatingFileHandler
+from zoneinfo import ZoneInfo
 from flask import Flask
 from config import config_by_name
 from app.extensions import db, login_manager, migrate, csrf
+
+
+class _ISTFormatter(logging.Formatter):
+    """Format log timestamps in IST (Asia/Kolkata)."""
+    def formatTime(self, record, datefmt=None):
+        dt = datetime.fromtimestamp(record.created, tz=ZoneInfo('Asia/Kolkata'))
+        return dt.strftime(datefmt or '%Y-%m-%d %I:%M:%S %p IST')
+
+
+def _configure_logging(app):
+    """Configure rotating app.log and scheduler.log files in <BASE_DIR>/logs."""
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+    logs_dir = os.path.join(base_dir, 'logs')
+    os.makedirs(logs_dir, exist_ok=True)
+
+    formatter = _ISTFormatter('%(asctime)s | %(levelname)s | %(name)s | %(message)s')
+
+    app_log_path = os.path.join(logs_dir, 'app.log')
+    if not any(isinstance(h, RotatingFileHandler) and getattr(h, 'baseFilename', None) == app_log_path for h in app.logger.handlers):
+        app_handler = RotatingFileHandler(app_log_path, maxBytes=5 * 1024 * 1024, backupCount=5, encoding='utf-8')
+        app_handler.setLevel(logging.INFO)
+        app_handler.setFormatter(formatter)
+        app.logger.addHandler(app_handler)
+        app.logger.setLevel(logging.INFO)
+
+    sched_logger = logging.getLogger('internalapikms.scheduler')
+    sched_log_path = os.path.join(logs_dir, 'scheduler.log')
+    if not any(isinstance(h, RotatingFileHandler) and getattr(h, 'baseFilename', None) == sched_log_path for h in sched_logger.handlers):
+        sched_handler = RotatingFileHandler(sched_log_path, maxBytes=2 * 1024 * 1024, backupCount=3, encoding='utf-8')
+        sched_handler.setLevel(logging.INFO)
+        sched_handler.setFormatter(formatter)
+        sched_logger.addHandler(sched_handler)
+        sched_logger.addHandler(app_handler) if 'app_handler' in locals() else None
+        sched_logger.setLevel(logging.INFO)
+
+    aps_logger = logging.getLogger('apscheduler')
+    if not any(isinstance(h, RotatingFileHandler) and getattr(h, 'baseFilename', None) == sched_log_path for h in aps_logger.handlers):
+        aps_handler = RotatingFileHandler(sched_log_path, maxBytes=2 * 1024 * 1024, backupCount=3, encoding='utf-8')
+        aps_handler.setLevel(logging.INFO)
+        aps_handler.setFormatter(formatter)
+        aps_logger.addHandler(aps_handler)
+        aps_logger.setLevel(logging.INFO)
+
+    app.logger.info(f"Application initialized (config={os.environ.get('FLASK_CONFIG', 'default')})")
 
 def ensure_schema_columns():
     """Safely add new optional columns to existing SQLite databases."""
@@ -83,6 +131,9 @@ def create_app(config_name=None):
         
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_object(config_by_name[config_name])
+
+    if not app.config.get('TESTING'):
+        _configure_logging(app)
     
     # Ensure the instance folder exists
     try:
