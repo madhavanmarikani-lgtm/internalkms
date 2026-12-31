@@ -1237,25 +1237,37 @@ document.addEventListener('DOMContentLoaded', () => {
       ctx.drawImage(dciLogo, padX + (96 - lw) / 2, 24 + (52 - lh) / 2, lw, lh);
     }
 
-    // Header Title & Subtitle
+    // Header Title (vertically centered next to DCI logo)
     const textStartX = logoLoaded ? padX + 114 : padX;
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 22px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif';
-    ctx.fillText(title, textStartX, 47);
+    ctx.fillText(title, textStartX, 57);
 
-    ctx.fillStyle = '#94A3B8';
-    ctx.font = '500 13px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif';
-    const nowStr = new Date().toLocaleString('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true
-    });
-    const subText = showTs ? `Updated: ${nowStr} IST  ·  ${items.length} Account(s)` : `${items.length} Active Billing Account(s)`;
-    ctx.fillText(subText, textStartX, 71);
+    // Highlighted Date pill in top-right
+    if (showTs) {
+      const dateStr = new Date().toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      });
+      ctx.font = '700 13px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif';
+      const pillW = ctx.measureText(dateStr).width + 28;
+      const pillH = 30;
+      const pillX = W - padX - pillW;
+      const pillY = 36;
+      drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 15);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.18)';
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = '#F59E0B';
+      ctx.stroke();
+
+      ctx.fillStyle = '#FCD34D';
+      ctx.textAlign = 'center';
+      ctx.fillText(dateStr, pillX + pillW / 2, pillY + 20);
+      ctx.textAlign = 'left';
+    }
 
     // Rows
     let curY = headerH + topGap;
