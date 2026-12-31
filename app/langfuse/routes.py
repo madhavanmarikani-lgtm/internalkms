@@ -11,6 +11,7 @@ from app.services.audit_service import log_audit
 from app.services.crypto_service import encrypt_value
 from app.services.langfuse_metrics_service import WINDOW_LABELS, format_usd, sync_all_langfuse_keys, sync_key_usage
 from app.services.pdf_service import build_usage_report_pdf
+from app.services.elevenlabs_service import get_elevenlabs_snapshot, sync_elevenlabs_subscription
 from app.services.provider_credit_service import calculate_provider_runway, get_all_provider_runways, get_usd_to_inr_rate
 from app.services.scheduler_service import get_next_langfuse_sync_time
 
@@ -587,7 +588,25 @@ def _build_langfuse_dashboard_context(month_filter='', day_filter='', app_filter
         'today_iso': datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).date().isoformat(),
         'live_usd_to_inr': live_usd_to_inr,
         'provider_apps_options': provider_apps_options,
+        'elevenlabs_info': get_elevenlabs_snapshot(auto_fetch_if_missing=True),
     }
+
+
+@langfuse_bp.route('/elevenlabs/sync', methods=['POST'])
+@login_required
+@admin_required
+def sync_elevenlabs():
+    ok, res = sync_elevenlabs_subscription()
+    if ok:
+        log_audit(
+            'ElevenLabs Synced',
+            'ElevenLabsSubscription',
+            details=f"Tier={res.get('tier')}, used={res.get('character_count')}/{res.get('character_limit')}",
+        )
+        flash('Synced ElevenLabs subscription & widget usage.', 'success')
+    else:
+        flash(f'ElevenLabs sync failed: {res}', 'danger')
+    return redirect(url_for('langfuse.dashboard'))
 
 
 @langfuse_bp.route('/provider-credit', methods=['POST'])

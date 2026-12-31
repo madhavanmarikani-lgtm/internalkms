@@ -740,4 +740,10 @@ def sync_all_langfuse_keys():
         check_and_send_low_credit_alerts()
     except Exception:
         logger.exception("Error checking provider credit alerts after Langfuse sync")
+    try:
+        from app.services.elevenlabs_service import is_elevenlabs_configured, sync_elevenlabs_subscription
+        if is_elevenlabs_configured():
+            sync_elevenlabs_subscription()
+    except Exception:
+        logger.exception("Error syncing ElevenLabs subscription during batch sync")
     return synced

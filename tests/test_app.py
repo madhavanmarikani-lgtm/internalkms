@@ -773,3 +773,38 @@ def test_provider_credit_runway_and_alerts(test_client, app):
 
         with app.app_context():
             assert ProviderCredit.query.filter_by(provider_name='Google').count() == 0
+
+
+def test_elevenlabs_subscription_sync_and_dashboard(test_client, app):
+    from unittest.mock import MagicMock, patch
+    from app.services.elevenlabs_service import get_elevenlabs_snapshot
+
+    login(test_client, 'test_admin', 'AdminPass123')
+    app.config['ELEVENLABS_API_KEY'] = 'xi-test-key-123'
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        'tier': 'creator',
+        'status': 'active',
+        'character_count': 25000,
+        'character_limit': 100000,
+        'next_character_count_reset_unix': 1800000000,
+    }
+
+    with patch('app.services.elevenlabs_service.requests.get', return_value=mock_resp):
+        resp = test_client.post('/langfuse/elevenlabs/sync', follow_redirects=True)
+        assert resp.status_code == 200
+        assert b'Synced ElevenLabs subscription' in resp.data
+        assert b'ElevenLabs Subscription' in resp.data
+        assert b'Creator' in resp.data
+        assert b'75.0K' in resp.data
+
+    with app.app_context():
+        snap = get_elevenlabs_snapshot(auto_fetch_if_missing=False)
+        assert snap['has_data'] is True
+        assert snap['remaining_characters'] == 75000
+        assert snap['used_pct'] == 25.0
+        assert snap['health_status'] == 'Healthy'
+
+    app.config['ELEVENLABS_API_KEY'] = ''

@@ -368,6 +368,82 @@
   </div>
 </div>
 
+{% if elevenlabs_info.configured or elevenlabs_info.has_data %}
+<!-- ElevenLabs Subscription & Widget Usage -->
+<div class="card card-custom p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+        <i data-lucide="audio-waveform" class="text-primary"></i>
+        <span>ElevenLabs Subscription &amp; Widget Usage</span>
+        {% if elevenlabs_info.has_data %}
+          <span class="badge bg-light text-secondary border" style="font-size: 0.72rem;">{{ elevenlabs_info.tier }}</span>
+          <span class="badge {% if elevenlabs_info.health_status in ('Exhausted', 'Critical') %}bg-danger-subtle text-danger{% elif elevenlabs_info.health_status == 'Low' %}bg-warning-subtle text-dark{% else %}bg-success-subtle text-success{% endif %}" style="font-size: 0.72rem;">
+            {{ elevenlabs_info.health_status }}
+          </span>
+        {% endif %}
+      </h6>
+      <div class="text-muted small">Direct account character/credit usage (includes embedded widget traffic)</div>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      {% if elevenlabs_info.synced_at_ist %}
+        <span class="text-muted small font-monospace">Synced: {{ elevenlabs_info.synced_at_ist }}</span>
+      {% endif %}
+      {% if current_user.is_admin and elevenlabs_info.configured %}
+      <form method="POST" action="{{ url_for('langfuse.sync_elevenlabs') }}" class="d-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1">
+          <i data-lucide="refresh-cw" style="width: 13px; height: 13px;"></i>
+          <span>Sync ElevenLabs</span>
+        </button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if elevenlabs_info.has_data %}
+  <div class="row g-3 align-items-center">
+    <div class="col-sm-6 col-lg-3">
+      <div class="border rounded-3 p-3 bg-light-subtle h-100">
+        <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem;">Remaining Credits</div>
+        <div class="fs-5 fw-bold font-monospace text-success mt-1">{{ elevenlabs_info.remaining_characters | compact_num }}</div>
+        <div class="text-muted small font-monospace">{{ elevenlabs_info.remaining_pct }}% left</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="border rounded-3 p-3 bg-light-subtle h-100">
+        <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem;">Used / Plan Limit</div>
+        <div class="fs-5 fw-bold font-monospace text-dark mt-1">
+          {{ elevenlabs_info.character_count | compact_num }} / {{ elevenlabs_info.character_limit | compact_num }}
+        </div>
+        <div class="progress mt-2" style="height: 6px;">
+          <div class="progress-bar {% if elevenlabs_info.health_status in ('Exhausted', 'Critical') %}bg-danger{% elif elevenlabs_info.health_status == 'Low' %}bg-warning{% else %}bg-primary{% endif %}" style="width: {{ elevenlabs_info.used_pct }}%;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="border rounded-3 p-3 bg-light-subtle h-100">
+        <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem;">Next Cycle Reset</div>
+        <div class="fw-semibold font-monospace text-dark mt-1">{{ elevenlabs_info.reset_ist or '—' }}</div>
+        <div class="text-muted small">Status: {{ elevenlabs_info.subscription_status }}</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="border rounded-3 p-3 bg-light-subtle h-100">
+        <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem;">Utilization</div>
+        <div class="fs-5 fw-bold font-monospace text-primary mt-1">{{ elevenlabs_info.used_pct }}%</div>
+        <div class="text-muted small">Auto-syncs every {{ sync_interval_hours }}h</div>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="text-center py-3 text-muted border rounded-3 bg-light-subtle">
+    <code>ELEVENLABS_API_KEY</code> detected. Click <strong>Sync ElevenLabs</strong> to fetch current widget &amp; plan usage.
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
 <!-- Top Models by Spend -->
 {% if model_summary %}
 <div class="card card-custom p-4 mb-4">

@@ -8,6 +8,7 @@ load_dotenv(os.path.join(BASE_DIR, '.env'))
 
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY', 'ai-key-manager-super-secure-key-2026-prod-fallback')
+    ELEVENLABS_API_KEY = os.environ.get('ELEVENLABS_API_KEY', '').strip()
     
     # SQLite Database location: backend/instance or instance/
     INSTANCE_DIR = os.path.join(BASE_DIR, 'instance')
