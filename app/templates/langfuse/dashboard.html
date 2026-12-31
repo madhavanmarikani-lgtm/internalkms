@@ -189,7 +189,7 @@
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
       <i data-lucide="cpu" class="text-primary"></i>
-      <span>Provider-Wise Usage &amp; Credit Runway ({{ current_month }})</span>
+      <span>Provider-Wise Usage &amp; Billing Balances ({{ current_month }})</span>
     </h6>
     <div class="d-flex align-items-center gap-2">
       <span class="badge bg-light text-dark border font-monospace px-2 py-2" style="font-size: 0.78rem;" title="Cached live USD to INR exchange rate">
@@ -205,11 +205,9 @@
       <thead class="table-light">
         <tr>
           <th>Provider</th>
-          <th>Active Keys</th>
-          <th>Synced Keys</th>
-          <th style="min-width: 140px;">Share</th>
-          <th>Billing Accounts &amp; Balance</th>
-          <th>Est. Runway</th>
+          <th>Keys</th>
+          <th style="min-width: 120px;">Share</th>
+          <th style="min-width: 300px;">Billing Accounts &amp; Remaining Balance</th>
           <th class="text-end">Total Spend</th>
           {% if current_user.is_admin %}
           <th class="text-end">Accounts</th>
@@ -223,8 +221,7 @@
           <td>
             <span class="badge-provider badge-{{ ps.provider.lower().replace(' ', '-') }}">{{ ps.provider }}</span>
           </td>
-          <td>{{ ps.key_count }}</td>
-          <td>{{ ps.synced_keys }}</td>
+          <td class="text-nowrap font-monospace text-muted">{{ ps.synced_keys }} / {{ ps.key_count }}</td>
           <td>
             <div class="d-flex align-items-center gap-2">
               <div class="progress flex-grow-1" style="height: 6px;">
@@ -237,19 +234,30 @@
             {% if accounts %}
               <div class="d-flex flex-column gap-2">
                 {% for acc in accounts %}
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 {% if not loop.last %}pb-1 border-bottom{% endif %}">
-                  <div>
-                    <span class="fw-semibold text-dark">{{ acc.account_name }}</span>
-                    <span class="badge bg-light text-secondary border ms-1">{{ acc.currency }}</span>
-                    {% if acc.mapped_app_names %}
-                      <div class="text-muted" style="font-size: 0.72rem;">Apps: {{ acc.mapped_app_names | join(', ') }}</div>
-                    {% else %}
-                      <div class="text-muted" style="font-size: 0.72rem;">All {{ ps.provider }} apps</div>
-                    {% endif %}
+                <div class="d-flex align-items-center justify-content-between gap-3 {% if not loop.last %}pb-2 border-bottom{% endif %}">
+                  <div class="min-w-0">
+                    <div class="d-flex align-items-center flex-wrap gap-1">
+                      <span class="fw-semibold text-dark">{{ acc.account_name }}</span>
+                      <span class="badge bg-light text-secondary border" style="font-size: 0.68rem;">{{ acc.currency }}</span>
+                    </div>
+                    <div class="d-flex align-items-center flex-wrap gap-1 mt-1">
+                      {% if acc.mapped_app_names %}
+                        {% for app_n in acc.mapped_app_names[:2] %}
+                          <span class="badge bg-light text-dark border fw-normal" style="font-size: 0.7rem;">{{ app_n }}</span>
+                        {% endfor %}
+                        {% if acc.mapped_app_names|length > 2 %}
+                          <span class="badge bg-secondary-subtle text-secondary fw-normal" style="font-size: 0.7rem;" title="{{ acc.mapped_app_names | join(', ') }}">
+                            +{{ acc.mapped_app_names|length - 2 }} more
+                          </span>
+                        {% endif %}
+                      {% else %}
+                        <span class="badge bg-light text-muted border fw-normal" style="font-size: 0.7rem;">All {{ ps.provider }} apps</span>
+                      {% endif %}
+                    </div>
                   </div>
-                  <div class="d-flex align-items-center gap-2">
-                    <span class="fw-semibold font-monospace {% if acc.status in ('Exhausted', 'Critical') %}text-danger{% elif acc.status == 'Low' %}text-warning-emphasis{% else %}text-success{% endif %}">
-                      {{ acc.formatted_remaining }}
+                  <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <span class="badge {% if acc.status in ('Exhausted', 'Critical') %}bg-danger-subtle text-danger border border-danger-subtle{% elif acc.status == 'Low' %}bg-warning-subtle text-dark border border-warning-subtle{% else %}bg-success-subtle text-success border border-success-subtle{% endif %} font-monospace px-2 py-1" style="font-size: 0.78rem;" title="Remaining balance in {{ acc.currency }}">
+                      Bal: {{ acc.formatted_remaining }}
                     </span>
                     {% if current_user.is_admin %}
                     <button
@@ -282,28 +290,6 @@
               <span class="text-muted">Not tracked</span>
             {% endif %}
           </td>
-          <td>
-            {% if accounts %}
-              <div class="d-flex flex-column gap-2">
-                {% for acc in accounts %}
-                <div class="{% if not loop.last %}pb-1 border-bottom{% endif %}">
-                  {% if acc.status == 'Exhausted' %}
-                    <span class="badge bg-danger-subtle text-danger font-monospace">Exhausted</span>
-                  {% elif acc.runway_days is not none %}
-                    <span class="badge {% if acc.status == 'Critical' %}bg-danger-subtle text-danger{% elif acc.status == 'Low' %}bg-warning-subtle text-dark{% else %}bg-success-subtle text-success{% endif %} font-monospace">
-                      ~{{ acc.runway_days }}d left
-                    </span>
-                    <div class="text-muted font-monospace" style="font-size: 0.72rem;">{{ acc.formatted_burn }}/day ({{ acc.burn_window }})</div>
-                  {% else %}
-                    <span class="badge bg-secondary-subtle text-secondary font-monospace">No burn data</span>
-                  {% endif %}
-                </div>
-                {% endfor %}
-              </div>
-            {% else %}
-              <span class="text-muted">—</span>
-            {% endif %}
-          </td>
           <td class="text-end fw-bold font-monospace">{{ ps.total_spend | usd }}</td>
           {% if current_user.is_admin %}
           <td class="text-end">
@@ -332,7 +318,7 @@
         </tr>
         {% else %}
         <tr>
-          <td colspan="{{ 8 if current_user.is_admin else 7 }}" class="text-center py-3 text-muted">No active providers found.</td>
+          <td colspan="{{ 6 if current_user.is_admin else 5 }}" class="text-center py-3 text-muted">No active providers found.</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -340,10 +326,9 @@
       <tfoot class="table-light fw-bold">
         <tr>
           <td>Total</td>
-          <td>{{ total_keys }}</td>
-          <td>{{ total_synced_keys }}</td>
+          <td class="font-monospace">{{ total_synced_keys }} / {{ total_keys }}</td>
           <td>100%</td>
-          <td colspan="2"></td>
+          <td></td>
           <td class="text-end font-monospace text-primary">{{ grand_total_spend | usd }}</td>
           {% if current_user.is_admin %}
           <td></td>
