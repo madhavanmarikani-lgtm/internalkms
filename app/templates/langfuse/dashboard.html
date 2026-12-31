@@ -189,39 +189,31 @@
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
       <i data-lucide="cpu" class="text-primary"></i>
-      <span>Provider-Wise Usage &amp; Billing Balances ({{ current_month }})</span>
+      <span>Provider-Wise Usage ({{ current_month }})</span>
     </h6>
-    <div class="d-flex align-items-center gap-2">
-      <span class="badge bg-light text-dark border font-monospace px-2 py-2" style="font-size: 0.78rem;" title="Cached live USD to INR exchange rate">
-        1 USD = ₹{{ '%.2f'|format(live_usd_to_inr) }}
-      </span>
-      <span class="badge bg-primary-subtle text-primary border font-monospace px-3 py-2" style="font-size: 0.85rem;">
-        Total Usage: {{ grand_total_spend | usd }}
-      </span>
-    </div>
+    <span class="badge bg-primary-subtle text-primary border font-monospace px-3 py-2" style="font-size: 0.85rem;">
+      Total Usage: {{ grand_total_spend | usd }}
+    </span>
   </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0 small">
       <thead class="table-light">
         <tr>
           <th>Provider</th>
-          <th>Keys</th>
-          <th style="min-width: 120px;">Share</th>
-          <th style="min-width: 300px;">Billing Accounts &amp; Remaining Balance</th>
+          <th>Active Keys</th>
+          <th>Synced Keys</th>
+          <th style="min-width: 140px;">Share</th>
           <th class="text-end">Total Spend</th>
-          {% if current_user.is_admin %}
-          <th class="text-end">Accounts</th>
-          {% endif %}
         </tr>
       </thead>
       <tbody>
         {% for ps in provider_summary %}
-        {% set accounts = ps.accounts %}
         <tr>
           <td>
             <span class="badge-provider badge-{{ ps.provider.lower().replace(' ', '-') }}">{{ ps.provider }}</span>
           </td>
-          <td class="text-nowrap font-monospace text-muted">{{ ps.synced_keys }} / {{ ps.key_count }}</td>
+          <td>{{ ps.key_count }}</td>
+          <td>{{ ps.synced_keys }}</td>
           <td>
             <div class="d-flex align-items-center gap-2">
               <div class="progress flex-grow-1" style="height: 6px;">
@@ -230,95 +222,11 @@
               <span class="text-muted font-monospace" style="min-width: 40px;">{{ ps.share_pct }}%</span>
             </div>
           </td>
-          <td>
-            {% if accounts %}
-              <div class="d-flex flex-column gap-2">
-                {% for acc in accounts %}
-                <div class="d-flex align-items-center justify-content-between gap-3 {% if not loop.last %}pb-2 border-bottom{% endif %}">
-                  <div class="min-w-0">
-                    <div class="d-flex align-items-center flex-wrap gap-1">
-                      <span class="fw-semibold text-dark">{{ acc.account_name }}</span>
-                      <span class="badge bg-light text-secondary border" style="font-size: 0.68rem;">{{ acc.currency }}</span>
-                    </div>
-                    <div class="d-flex align-items-center flex-wrap gap-1 mt-1">
-                      {% if acc.mapped_app_names %}
-                        {% for app_n in acc.mapped_app_names[:2] %}
-                          <span class="badge bg-light text-dark border fw-normal" style="font-size: 0.7rem;">{{ app_n }}</span>
-                        {% endfor %}
-                        {% if acc.mapped_app_names|length > 2 %}
-                          <span class="badge bg-secondary-subtle text-secondary fw-normal" style="font-size: 0.7rem;" title="{{ acc.mapped_app_names | join(', ') }}">
-                            +{{ acc.mapped_app_names|length - 2 }} more
-                          </span>
-                        {% endif %}
-                      {% else %}
-                        <span class="badge bg-light text-muted border fw-normal" style="font-size: 0.7rem;">All {{ ps.provider }} apps</span>
-                      {% endif %}
-                    </div>
-                  </div>
-                  <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                    <span class="badge {% if acc.status in ('Exhausted', 'Critical') %}bg-danger-subtle text-danger border border-danger-subtle{% elif acc.status == 'Low' %}bg-warning-subtle text-dark border border-warning-subtle{% else %}bg-success-subtle text-success border border-success-subtle{% endif %} font-monospace px-2 py-1" style="font-size: 0.78rem;" title="Remaining balance in {{ acc.currency }}">
-                      Bal: {{ acc.formatted_remaining }}
-                    </span>
-                    {% if current_user.is_admin %}
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-outline-secondary py-0 px-2"
-                      style="font-size: 0.72rem;"
-                      data-bs-toggle="modal"
-                      data-bs-target="#providerCreditModal"
-                      data-credit-id="{{ acc.id }}"
-                      data-provider="{{ ps.provider }}"
-                      data-account-name="{{ acc.account_name }}"
-                      data-currency="{{ acc.currency }}"
-                      data-fx-rate="{{ acc.custom_fx_rate if acc.custom_fx_rate else '' }}"
-                      data-app-ids="{{ acc.mapped_app_ids | join(',') }}"
-                      data-current-bal="{{ acc.remaining_usd }}"
-                      data-as-of="{{ today_iso }}"
-                      data-low-bal="{{ acc.low_balance_threshold_usd }}"
-                      data-low-days="{{ acc.low_days_threshold }}"
-                      data-notes="{{ acc.notes }}"
-                      data-tracked="1"
-                    >
-                      Edit
-                    </button>
-                    {% endif %}
-                  </div>
-                </div>
-                {% endfor %}
-              </div>
-            {% else %}
-              <span class="text-muted">Not tracked</span>
-            {% endif %}
-          </td>
           <td class="text-end fw-bold font-monospace">{{ ps.total_spend | usd }}</td>
-          {% if current_user.is_admin %}
-          <td class="text-end">
-            <button
-              type="button"
-              class="btn btn-sm btn-outline-primary py-0 px-2"
-              data-bs-toggle="modal"
-              data-bs-target="#providerCreditModal"
-              data-credit-id=""
-              data-provider="{{ ps.provider }}"
-              data-account-name="{{ ps.provider }} Account"
-              data-currency="USD"
-              data-fx-rate=""
-              data-app-ids=""
-              data-current-bal=""
-              data-as-of="{{ today_iso }}"
-              data-low-bal="5.0"
-              data-low-days="7"
-              data-notes=""
-              data-tracked="0"
-            >
-              + Add
-            </button>
-          </td>
-          {% endif %}
         </tr>
         {% else %}
         <tr>
-          <td colspan="{{ 6 if current_user.is_admin else 5 }}" class="text-center py-3 text-muted">No active providers found.</td>
+          <td colspan="5" class="text-center py-3 text-muted">No active providers found.</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -326,17 +234,137 @@
       <tfoot class="table-light fw-bold">
         <tr>
           <td>Total</td>
-          <td class="font-monospace">{{ total_synced_keys }} / {{ total_keys }}</td>
+          <td>{{ total_keys }}</td>
+          <td>{{ total_synced_keys }}</td>
           <td>100%</td>
-          <td></td>
           <td class="text-end font-monospace text-primary">{{ grand_total_spend | usd }}</td>
-          {% if current_user.is_admin %}
-          <td></td>
-          {% endif %}
         </tr>
       </tfoot>
       {% endif %}
     </table>
+  </div>
+</div>
+
+<!-- Billing Accounts & Remaining Balances (Card Grid) -->
+<div class="card card-custom p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+        <i data-lucide="wallet" class="text-primary"></i>
+        <span>Billing Accounts &amp; Remaining Balances</span>
+      </h6>
+      <div class="text-muted small">Track live remaining credits per provider &amp; application group</div>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge bg-light text-dark border font-monospace px-2 py-2" style="font-size: 0.78rem;" title="Cached live USD to INR exchange rate">
+        1 USD = ₹{{ '%.2f'|format(live_usd_to_inr) }}
+      </span>
+      {% if current_user.is_admin and available_providers %}
+      <button
+        type="button"
+        class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+        data-bs-toggle="modal"
+        data-bs-target="#providerCreditModal"
+        data-credit-id=""
+        data-provider="{{ available_providers[0] }}"
+        data-account-name=""
+        data-currency="USD"
+        data-fx-rate=""
+        data-app-ids=""
+        data-current-bal=""
+        data-as-of="{{ today_iso }}"
+        data-low-bal="5.0"
+        data-low-days="7"
+        data-notes=""
+        data-tracked="0"
+      >
+        <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
+        <span>Add Account</span>
+      </button>
+      {% endif %}
+    </div>
+  </div>
+
+  {% set ns = namespace(has_accounts=false) %}
+  <div class="row g-3">
+    {% for ps in provider_summary %}
+      {% for acc in ps.accounts %}
+      {% set ns.has_accounts = true %}
+      <div class="col-md-6 col-xl-4">
+        <div class="border rounded-3 p-3 h-100 d-flex flex-column justify-content-between bg-white shadow-sm">
+          <div>
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+              <div>
+                <div class="d-flex align-items-center gap-2 mb-1">
+                  <span class="badge-provider badge-{{ ps.provider.lower().replace(' ', '-') }}" style="font-size: 0.72rem;">{{ ps.provider }}</span>
+                  <span class="badge bg-light text-secondary border" style="font-size: 0.68rem;">{{ acc.currency }}</span>
+                </div>
+                <div class="fw-bold text-dark">{{ acc.account_name }}</div>
+              </div>
+              {% if current_user.is_admin %}
+              <button
+                type="button"
+                class="btn btn-sm btn-light border py-0 px-2"
+                style="font-size: 0.75rem;"
+                data-bs-toggle="modal"
+                data-bs-target="#providerCreditModal"
+                data-credit-id="{{ acc.id }}"
+                data-provider="{{ ps.provider }}"
+                data-account-name="{{ acc.account_name }}"
+                data-currency="{{ acc.currency }}"
+                data-fx-rate="{{ acc.custom_fx_rate if acc.custom_fx_rate else '' }}"
+                data-app-ids="{{ acc.mapped_app_ids | join(',') }}"
+                data-current-bal="{{ acc.remaining_usd }}"
+                data-as-of="{{ today_iso }}"
+                data-low-bal="{{ acc.low_balance_threshold_usd }}"
+                data-low-days="{{ acc.low_days_threshold }}"
+                data-notes="{{ acc.notes }}"
+                data-tracked="1"
+              >
+                Edit
+              </button>
+              {% endif %}
+            </div>
+
+            <div class="my-2">
+              <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.04em;">Remaining Balance</div>
+              <div class="d-flex align-items-center gap-2">
+                <span class="fs-4 fw-bold font-monospace {% if acc.status in ('Exhausted', 'Critical') %}text-danger{% elif acc.status == 'Low' %}text-warning-emphasis{% else %}text-success{% endif %}">
+                  {{ acc.formatted_remaining }}
+                </span>
+                <span class="badge {% if acc.status in ('Exhausted', 'Critical') %}bg-danger-subtle text-danger{% elif acc.status == 'Low' %}bg-warning-subtle text-dark{% else %}bg-success-subtle text-success{% endif %}" style="font-size: 0.68rem;">
+                  {{ acc.status }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-2 mt-2 border-top d-flex align-items-center flex-wrap gap-1">
+            {% if acc.mapped_app_names %}
+              {% for app_n in acc.mapped_app_names[:3] %}
+                <span class="badge bg-light text-dark border fw-normal" style="font-size: 0.7rem;">{{ app_n }}</span>
+              {% endfor %}
+              {% if acc.mapped_app_names|length > 3 %}
+                <span class="badge bg-secondary-subtle text-secondary fw-normal" style="font-size: 0.7rem;" title="{{ acc.mapped_app_names | join(', ') }}">
+                  +{{ acc.mapped_app_names|length - 3 }} more
+                </span>
+              {% endif %}
+            {% else %}
+              <span class="badge bg-light text-muted border fw-normal" style="font-size: 0.7rem;">All {{ ps.provider }} apps</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    {% endfor %}
+
+    {% if not ns.has_accounts %}
+    <div class="col-12">
+      <div class="text-center py-4 text-muted border rounded-3 bg-light-subtle">
+        No billing accounts configured yet.{% if current_user.is_admin %} Click <strong>Add Account</strong> to start tracking provider balances.{% endif %}
+      </div>
+    </div>
+    {% endif %}
   </div>
 </div>
 
@@ -744,6 +772,33 @@ document.addEventListener('DOMContentLoaded', () => {
     pcCurrencySelect.addEventListener('change', syncCurrencyLabels);
   }
 
+  function populateAppsForProvider(prov, selectedIds) {
+    const appsContainer = document.getElementById('pcAppsContainer');
+    const provApps = providerAppsMap[prov] || [];
+    if (!appsContainer) return;
+    if (provApps.length === 0) {
+      appsContainer.innerHTML = '<span class="text-muted small">All keys for this provider will be tracked.</span>';
+    } else {
+      appsContainer.innerHTML = provApps.map(a => {
+        const checked = selectedIds.has(String(a.id)) ? 'checked' : '';
+        return `<div class="form-check form-check-inline">
+          <input class="form-check-input" type="checkbox" name="application_ids" id="pcApp_${a.id}" value="${a.id}" ${checked}>
+          <label class="form-check-label small" for="pcApp_${a.id}">${a.name}</label>
+        </div>`;
+      }).join('');
+    }
+  }
+
+  const pcProviderSelect = document.getElementById('pcProviderSelect');
+  if (pcProviderSelect) {
+    pcProviderSelect.addEventListener('change', () => {
+      const prov = pcProviderSelect.value;
+      document.getElementById('pcProviderName').value = prov;
+      document.getElementById('pcProviderLabel').textContent = prov;
+      populateAppsForProvider(prov, new Set());
+    });
+  }
+
   if (creditModal) {
     creditModal.addEventListener('show.bs.modal', (event) => {
       const btn = event.relatedTarget;
@@ -752,6 +807,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const isTracked = btn.getAttribute('data-tracked') === '1';
       document.getElementById('pcCreditId').value = btn.getAttribute('data-credit-id') || '';
       document.getElementById('pcProviderName').value = prov;
+      if (pcProviderSelect) {
+        pcProviderSelect.value = prov;
+        pcProviderSelect.disabled = isTracked;
+      }
       document.getElementById('pcProviderLabel').textContent = prov;
       document.getElementById('pcAccountName').value = btn.getAttribute('data-account-name') || '';
       document.getElementById('pcCurrency').value = btn.getAttribute('data-currency') || 'USD';
@@ -762,23 +821,8 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('pcLowDays').value = btn.getAttribute('data-low-days') || '7';
       document.getElementById('pcNotes').value = btn.getAttribute('data-notes') || '';
 
-      // Populate application checkboxes for this provider
       const selectedIds = new Set((btn.getAttribute('data-app-ids') || '').split(',').filter(Boolean));
-      const appsContainer = document.getElementById('pcAppsContainer');
-      const provApps = providerAppsMap[prov] || [];
-      if (appsContainer) {
-        if (provApps.length === 0) {
-          appsContainer.innerHTML = '<span class="text-muted small">All keys for this provider will be tracked.</span>';
-        } else {
-          appsContainer.innerHTML = provApps.map(a => {
-            const checked = selectedIds.has(String(a.id)) ? 'checked' : '';
-            return `<div class="form-check form-check-inline">
-              <input class="form-check-input" type="checkbox" name="application_ids" id="pcApp_${a.id}" value="${a.id}" ${checked}>
-              <label class="form-check-label small" for="pcApp_${a.id}">${a.name}</label>
-            </div>`;
-          }).join('');
-        }
-      }
+      populateAppsForProvider(prov, selectedIds);
 
       const topupInput = document.getElementById('pcTopupAmount');
       if (topupInput) topupInput.value = '';
@@ -820,6 +864,15 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="form-text">Adds directly to your current remaining balance.</div>
           </div>
 
+          <div class="mb-3">
+            <label for="pcProviderSelect" class="form-label small fw-semibold">Provider</label>
+            <select class="form-select" id="pcProviderSelect">
+              {% for p in available_providers %}
+              <option value="{{ p }}">{{ p }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
           <div class="row g-2 mb-3">
             <div class="col-7">
               <label for="pcAccountName" class="form-label small fw-semibold">Account Name</label>
@@ -855,6 +908,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <input type="date" class="form-control" id="pcAsOfDate" name="as_of_date" required>
             </div>
           </div>
+
           <div class="row g-2 mb-3">
             <div class="col-6">
               <label for="pcLowBal" class="form-label small fw-semibold">Low Balance Alert (<span id="pcLowSym">$</span>)</label>
