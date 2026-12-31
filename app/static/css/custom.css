@@ -663,6 +663,7 @@ footer.bg-white {
   }
   .app-main {
     margin-left: 0;
+    min-width: 0;
   }
   .app-topbar {
     padding: 0 1rem;
@@ -679,6 +680,12 @@ footer.bg-white {
   .app-topbar {
     height: 56px;
     padding: 0 0.85rem;
+    gap: 0.45rem;
+  }
+  .border-end.pe-2.me-1 {
+    border-right: none !important;
+    padding-right: 0 !important;
+    margin-right: 0 !important;
   }
   .page-container {
     padding: 0.95rem 0.85rem;
@@ -727,9 +734,9 @@ footer.bg-white {
     max-width: none;
   }
   .card-header.px-4,
-  .card-body.p-4 {
-    padding-left: 1rem !important;
-    padding-right: 1rem !important;
+  .card-body.p-4,
+  .card-custom.p-4 {
+    padding: 1rem !important;
   }
   .card-header.d-flex.justify-content-between {
     flex-wrap: wrap;
