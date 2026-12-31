@@ -253,7 +253,7 @@
       <i data-lucide="sparkles" class="text-primary"></i>
       <span>Top Models by Spend ({{ current_day or current_month }})</span>
     </h6>
-    <span class="badge badge-soft-slate">{{ model_summary|length }} model{{ '' if model_summary|length == 1 else 's' }}</span>
+    <span class="badge badge-soft-slate">Top {{ [model_summary|length, 3]|min }}</span>
   </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0 small">
@@ -268,7 +268,7 @@
         </tr>
       </thead>
       <tbody>
-        {% for ms in model_summary[:5] %}
+        {% for ms in model_summary[:3] %}
         <tr>
           <td><span class="badge badge-soft-slate font-monospace">{{ ms.model_name }}</span></td>
           <td><span class="badge-provider badge-{{ ms.provider.lower().replace(' ', '-') }}">{{ ms.provider }}</span></td>
@@ -289,40 +289,8 @@
         </tr>
         {% endfor %}
       </tbody>
-      {% if model_summary|length > 5 %}
-      <tbody class="collapse" id="moreModelsCollapse">
-        {% for ms in model_summary[5:] %}
-        <tr>
-          <td><span class="badge badge-soft-slate font-monospace">{{ ms.model_name }}</span></td>
-          <td><span class="badge-provider badge-{{ ms.provider.lower().replace(' ', '-') }}">{{ ms.provider }}</span></td>
-          <td class="text-end font-monospace">{{ ms.calls_count | compact_num }}</td>
-          <td class="text-end font-monospace text-muted" title="Total: {{ ms.total_tokens }}">
-            {{ ms.input_tokens | compact_num }} / {{ ms.output_tokens | compact_num }}
-          </td>
-          <td class="text-end">
-            {% if ms.avg_latency_sec is not none %}
-              <span class="badge {% if ms.avg_latency_sec <= 2.0 %}bg-success-subtle text-success{% elif ms.avg_latency_sec <= 5.0 %}bg-warning-subtle text-dark{% else %}bg-danger-subtle text-danger{% endif %} font-monospace">
-                {{ ms.avg_latency_sec }}s
-              </span>
-            {% else %}
-              <span class="text-muted">—</span>
-            {% endif %}
-          </td>
-          <td class="text-end fw-bold font-monospace">{{ ms.spend | usd }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-      {% endif %}
     </table>
   </div>
-  {% if model_summary|length > 5 %}
-  <div class="text-center mt-2 pt-2 border-top">
-    <button class="btn btn-sm btn-light border d-inline-flex align-items-center gap-1" type="button" data-bs-toggle="collapse" data-bs-target="#moreModelsCollapse" aria-expanded="false">
-      <i data-lucide="chevrons-down" style="width: 14px; height: 14px;"></i>
-      <span>Show all {{ model_summary|length }} models</span>
-    </button>
-  </div>
-  {% endif %}
 </div>
 {% endif %}
 
