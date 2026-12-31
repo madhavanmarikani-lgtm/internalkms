@@ -253,7 +253,19 @@ def _fetch_raw_metrics_rows(
         return False, f'Langfuse connection failed: {exc}'
 
     rows = payload.get('data') if isinstance(payload, dict) else []
-    return True, (rows if isinstance(rows, list) else [])
+    if not isinstance(rows, list):
+        return True, []
+    # Langfuse /api/public/v2/metrics returns `latency` in milliseconds; normalize to seconds
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        for k in ('avg_latency', 'latency_avg'):
+            if r.get(k) is not None:
+                try:
+                    r[k] = float(r[k]) / 1000.0
+                except (TypeError, ValueError):
+                    pass
+    return True, rows
 
 
 def _num(val, cast=float, default=0):
